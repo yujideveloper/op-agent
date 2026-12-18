@@ -15,7 +15,7 @@ Checked with the official Linux CLI 2.5.1 on WSL2:
 - [x] A second terminal uses the session without signing in again.
 - [x] `lock`, then `stop`, keeps the agent locked after a lazy restart, and `unlock` asks for the password.
 - [x] Exit code and stderr without a session and with an invalid session token, for every command the agent runs, and for missing vaults and items (`spec/fixtures/cli/2.5.1.yml`).
-- [ ] Exit code and stderr of an expired session (after 30 minutes idle).
+- [x] Exit code and stderr of an expired session (after 35 minutes idle): the same messages as a missing session.
 - [ ] Permission denied, network failure and cancelled sign-in.
 
 ### Procedure

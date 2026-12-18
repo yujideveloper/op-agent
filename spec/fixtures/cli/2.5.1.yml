@@ -5,6 +5,9 @@
 #
 # "invalid session" used a dummy token in the session variable; the CLI
 # reports it exactly like a missing session.
+#
+# "session expired" ran through the agent after the session had been idle
+# for 35 minutes; the CLI reports it like a missing session.
 ---
 cli_version: 2.5.1
 rules:
@@ -131,3 +134,28 @@ samples:
 
     '
   expected: unknown
+- name: 'session expired: read'
+  exit_code: 1
+  stderr: "[ERROR] 2026/12/18 17:03:59 could not read secret <reference> error initializing
+    client: You are not currently signed in. Please run `op signin --help` for instructions\n"
+  expected: not_signed_in
+- name: 'session expired: vault get'
+  exit_code: 1
+  stderr: "[ERROR] 2026/12/18 17:03:59 You are not currently signed in. Please run
+    `op signin --help` for instructions\n"
+  expected: not_signed_in
+- name: 'session expired: item get'
+  exit_code: 1
+  stderr: "[ERROR] 2026/12/18 17:03:59 error initializing client: You are not currently
+    signed in. Please run `op signin --help` for instructions\n"
+  expected: not_signed_in
+- name: 'session expired: item list'
+  exit_code: 1
+  stderr: "[ERROR] 2026/12/18 17:03:59 You are not currently signed in. Please run
+    `op signin --help` for instructions\n"
+  expected: not_signed_in
+- name: 'session expired: inject'
+  exit_code: 1
+  stderr: "[ERROR] 2026/12/18 17:03:59 error initializing client: You are not currently
+    signed in. Please run `op signin --help` for instructions\n"
+  expected: not_signed_in
