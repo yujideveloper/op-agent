@@ -6,9 +6,9 @@ Sign in once, when a secret is first needed, and use `op` from any terminal, scr
 
 - The agent starts on first use and stops only when asked; no service manager is needed.
 - Authentication and vault access are delegated to the official CLI. op-agent has no cryptography of its own and never stores passwords, tokens or secrets on disk.
-- The same `op` commands work with two backends: the official Linux CLI with password sign-in, or (experimental) the official Windows CLI with 1Password app integration from WSL.
+- The same `op` commands work with two backends: the official Linux CLI with password sign-in, or the official Windows CLI with 1Password app integration from WSL.
 
-> **Status:** pre-release. The Linux backend works with the official Linux CLI 2.5.1 on WSL2; an expired session is recognized from output observed with that version and the agent signs in again (see [docs/verification.md](docs/verification.md)). The Windows backend is experimental until its verification is done.
+> **Status:** pre-release. The Linux backend works with the official Linux CLI 2.5.1 on WSL2; an expired session is recognized from output observed with that version and the agent signs in again (see [docs/verification.md](docs/verification.md)). The Windows backend works with the official Windows CLI 2.43.0 from WSL2; one approval in the 1Password app covers later requests through the agent.
 
 ## How it works
 
@@ -51,7 +51,7 @@ account: my
 session_env: OP_SESSION_<identifier>
 ```
 
-Windows backend (experimental, from WSL):
+Windows backend (from WSL):
 
 ```yaml
 backend: windows
@@ -127,6 +127,7 @@ Without a terminal (for example from an editor or an AI agent):
 
 - `op-agent lock` (or `op signout`) stops running operations, signs out the session and refuses requests. The lock is saved as an empty file `locked` in the runtime directory, so it survives `stop`, `restart` and reboots, and only a successful `op-agent unlock` clears it.
 - With the Windows backend, locking the agent does not lock the 1Password app; lock the app to revoke its authorization.
+- With the Windows backend, the app asks for approval again after its idle limit, after the agent restarts and after the terminal that started the agent is closed. Later requests share the new approval.
 - The Linux session is not kept across agent restarts; the next request signs in again.
 
 ## Re-authentication
