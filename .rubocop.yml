@@ -1,0 +1,76 @@
+plugins:
+  - rubocop-performance
+  - rubocop-rspec
+
+AllCops:
+  Exclude:
+    - vendor/**/*
+  TargetRubyVersion: 3.3
+  NewCops: enable
+  SuggestExtensions: false
+
+Style/StringLiterals:
+  EnforcedStyle: double_quotes
+
+Style/StringLiteralsInInterpolation:
+  EnforcedStyle: double_quotes
+
+Layout/LineLength:
+  Max: 120
+
+Metrics/ClassLength:
+  Max: 300
+
+Metrics/MethodLength:
+  Max: 25
+
+Metrics/AbcSize:
+  Max: 30
+
+Metrics/CyclomaticComplexity:
+  Max: 12
+
+Metrics/PerceivedComplexity:
+  Max: 12
+
+Metrics/ParameterLists:
+  Max: 6
+  CountKeywordArgs: false
+
+Naming/PredicateMethod:
+  Enabled: false
+
+RSpec/ExampleLength:
+  Max: 20
+
+RSpec/MultipleExpectations:
+  Enabled: false
+
+RSpec/DescribeClass:
+  Exclude:
+    - spec/integration/**/*
+
+# Specs follow the layout of the design document (spec/backends, spec/integration).
+RSpec/SpecFilePathFormat:
+  Enabled: false
+
+RSpec/MultipleMemoizedHelpers:
+  Max: 8
+
+# IO.select is used with several descriptors and no fiber scheduler.
+Lint/IncompatibleIoSelectWithFiberScheduler:
+  Enabled: false
+
+# Integration specs exercise the commands as a whole; helpers print nothing.
+RSpec/Output:
+  Exclude:
+    - spec/support/fake_op.rb
+
+# The fake CLI is a test double that mirrors many commands in one place.
+Metrics:
+  Exclude:
+    - spec/support/fake_op.rb
+
+# `x == 0` stays nil-safe for values decoded from JSON.
+Style/NumericPredicate:
+  Enabled: false
