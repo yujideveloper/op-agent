@@ -138,7 +138,7 @@ Without a terminal (for example from an editor or an AI agent):
 | `op signin` / `op signout` | Same as `op-agent unlock` / `op-agent lock` |
 | `op --version` | Wrapper and official CLI versions |
 
-`--format`, `--iso-timestamps` and `--no-color` are accepted by every command above. Everything else, including `--account`, `--session`, `--config`, `--cache` and `--debug`, is refused. Use the official CLI directly for account setup and other commands.
+`--format`, `--iso-timestamps` and `--no-color` are accepted by `read`, `item` and `vault`. Everything else, including `--account`, `--session`, `--config`, `--cache` and `--debug`, is refused. Use the official CLI directly for account setup and other commands.
 
 ### `op run`
 

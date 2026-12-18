@@ -22,7 +22,7 @@ module OpAgent
           op signout    same as `op-agent lock` (stays locked across restarts)
           op --version
 
-        Global options accepted by the commands above: --format, --iso-timestamps, --no-color.
+        Global options accepted by read, item and vault: --format, --iso-timestamps, --no-color.
         Use the official CLI directly for account setup and other commands.
       TEXT
 
