@@ -11,7 +11,8 @@
 #   tokens          session tokens currently accepted, one per line
 #   secrets.json    reference => value
 #   session_env     the variable that carries the token
-#   expired_stderr  when present, any token is rejected with this stderr
+#   expired_stderr  when present, any token is rejected with this stderr;
+#                   a successful sign-in removes it
 #   calls           one line per invocation: the argv without values
 #   envs            one line per invocation: sorted environment names
 #   version         output of --version
@@ -61,6 +62,8 @@ module FakeOpCli
     end
     token = SecureRandom.hex(20)
     File.open(File.join(STATE_DIR, "tokens"), "a") { |f| f.puts(token) }
+    # A new session ends a simulated expiry.
+    File.delete(File.join(STATE_DIR, "expired_stderr")) if state("expired_stderr")
     $stdout.write("#{token}\n")
     exit 0
   end

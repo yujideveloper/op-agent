@@ -8,7 +8,7 @@ Sign in once, when a secret is first needed, and use `op` from any terminal, scr
 - Authentication and vault access are delegated to the official CLI. op-agent has no cryptography of its own and never stores passwords, tokens or secrets on disk.
 - The same `op` commands work with two backends: the official Linux CLI with password sign-in, or (experimental) the official Windows CLI with 1Password app integration from WSL.
 
-> **Status:** pre-release. The Linux backend is implemented and tested against a fake CLI. Some behavior of the official CLI still needs real-device verification (see [docs/verification.md](docs/verification.md)). The Windows backend is experimental until that verification is done.
+> **Status:** pre-release. The Linux backend works with the official Linux CLI 2.5.1 on WSL2; recognizing an expired session still needs real-device verification (see [docs/verification.md](docs/verification.md)). The Windows backend is experimental until its verification is done.
 
 ## How it works
 

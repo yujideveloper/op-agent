@@ -13,4 +13,18 @@
 #
 # Until rules exist for the installed version, every failure is reported as
 # is and `op-agent unlock` is suggested for re-authentication.
-[]
+
+# 2.5.1: spec/fixtures/cli/2.5.1.yml. A missing session and an invalid
+# session token produce the same output.
+- cli_version: "2.5.1"
+  exit_code: 1
+  stderr: '\[ERROR\] \d{4}/\d\d/\d\d \d\d:\d\d:\d\d could not find session token for account [^\n]+\n'
+  kind: not_signed_in
+- cli_version: "2.5.1"
+  exit_code: 1
+  stderr: '\[ERROR\] \d{4}/\d\d/\d\d \d\d:\d\d:\d\d could not read secret [^\n]+ error initializing client: You are not currently signed in\. Please run `op signin --help` for instructions\n'
+  kind: not_signed_in
+- cli_version: "2.5.1"
+  exit_code: 1
+  stderr: '\[ERROR\] \d{4}/\d\d/\d\d \d\d:\d\d:\d\d (?:error initializing client: )?You are not currently signed in\. Please run `op signin --help` for instructions\n'
+  kind: not_signed_in

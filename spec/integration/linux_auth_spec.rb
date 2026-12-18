@@ -87,6 +87,32 @@ RSpec.describe "Linux sign-in", :integration do
                          "op-agent: if this is an authentication error, run `op-agent unlock` to sign in again\n")
   end
 
+  context "with the rules of a known CLI version" do
+    let(:not_signed_in) do
+      "[ERROR] 2026/01/01 00:00:00 You are not currently signed in. Please run `op signin --help` for instructions\n"
+    end
+
+    before do
+      env.write_fake("version", "2.5.1")
+      sign_in
+      env.write_fake("expired_stderr", not_signed_in)
+    end
+
+    it "asks for op-agent unlock without a terminal and drops the session" do
+      stdout, stderr, status = env.op("vault", "list")
+      expect([stdout, status.exitstatus]).to eq(["", 1])
+      expect(stderr).to include("no longer valid").and include("(AUTH_REQUIRED)")
+      expect(env.agent("status")[0]).to include("state: ready")
+    end
+
+    it "signs in again on a terminal and retries the read once" do
+      output, status = env.op_on_terminal("vault", "list")
+      expect(status.exitstatus).to eq(0), output
+      expect(output).to include("Enter the password: ")
+      expect(env.read_fake("calls").scan(/^vault list/).size).to eq(2)
+    end
+  end
+
   it "re-authenticates on an explicit unlock when the session is no longer valid" do
     sign_in
     env.write_fake("expired_stderr", "expired\n")

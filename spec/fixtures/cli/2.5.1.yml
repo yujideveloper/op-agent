@@ -1,0 +1,133 @@
+# Output of the official Linux CLI 2.5.1, captured with
+# script/capture-cli-errors on 2026-12-18. Account names and secret
+# references are redacted; vault and item names are invented ones that do
+# not exist.
+#
+# "invalid session" used a dummy token in the session variable; the CLI
+# reports it exactly like a missing session.
+---
+cli_version: 2.5.1
+rules:
+- cli_version: 2.5.1
+  exit_code: 1
+  stderr: "\\[ERROR\\] \\d{4}/\\d\\d/\\d\\d \\d\\d:\\d\\d:\\d\\d could not find session
+    token for account [^\\n]+\\n"
+  kind: not_signed_in
+- cli_version: 2.5.1
+  exit_code: 1
+  stderr: "\\[ERROR\\] \\d{4}/\\d\\d/\\d\\d \\d\\d:\\d\\d:\\d\\d could not read secret
+    [^\\n]+ error initializing client: You are not currently signed in\\. Please run
+    `op signin --help` for instructions\\n"
+  kind: not_signed_in
+- cli_version: 2.5.1
+  exit_code: 1
+  stderr: "\\[ERROR\\] \\d{4}/\\d\\d/\\d\\d \\d\\d:\\d\\d:\\d\\d (?:error initializing
+    client: )?You are not currently signed in\\. Please run `op signin --help` for
+    instructions\\n"
+  kind: not_signed_in
+samples:
+- name: 'not signed in: whoami'
+  exit_code: 1
+  stderr: "[ERROR] 2026/12/18 16:28:10 could not find session token for account <redacted>\n"
+  expected: not_signed_in
+- name: 'invalid session: whoami'
+  exit_code: 1
+  stderr: "[ERROR] 2026/12/18 16:28:10 could not find session token for account <redacted>\n"
+  expected: not_signed_in
+- name: 'not signed in: read'
+  exit_code: 1
+  stderr: "[ERROR] 2026/12/18 16:28:10 could not read secret <reference> error initializing
+    client: You are not currently signed in. Please run `op signin --help` for instructions\n"
+  expected: not_signed_in
+- name: 'invalid session: read'
+  exit_code: 1
+  stderr: "[ERROR] 2026/12/18 16:28:10 could not read secret <reference> error initializing
+    client: You are not currently signed in. Please run `op signin --help` for instructions\n"
+  expected: not_signed_in
+- name: 'not signed in: vault get'
+  exit_code: 1
+  stderr: "[ERROR] 2026/12/18 16:28:10 You are not currently signed in. Please run
+    `op signin --help` for instructions\n"
+  expected: not_signed_in
+- name: 'invalid session: vault get'
+  exit_code: 1
+  stderr: "[ERROR] 2026/12/18 16:28:10 You are not currently signed in. Please run
+    `op signin --help` for instructions\n"
+  expected: not_signed_in
+- name: 'not signed in: vault list'
+  exit_code: 1
+  stderr: "[ERROR] 2026/12/18 16:28:10 You are not currently signed in. Please run
+    `op signin --help` for instructions\n"
+  expected: not_signed_in
+- name: 'invalid session: vault list'
+  exit_code: 1
+  stderr: "[ERROR] 2026/12/18 16:28:10 You are not currently signed in. Please run
+    `op signin --help` for instructions\n"
+  expected: not_signed_in
+- name: 'not signed in: item get'
+  exit_code: 1
+  stderr: "[ERROR] 2026/12/18 16:28:10 error initializing client: You are not currently
+    signed in. Please run `op signin --help` for instructions\n"
+  expected: not_signed_in
+- name: 'invalid session: item get'
+  exit_code: 1
+  stderr: "[ERROR] 2026/12/18 16:28:10 error initializing client: You are not currently
+    signed in. Please run `op signin --help` for instructions\n"
+  expected: not_signed_in
+- name: 'not signed in: item list'
+  exit_code: 1
+  stderr: "[ERROR] 2026/12/18 16:28:10 You are not currently signed in. Please run
+    `op signin --help` for instructions\n"
+  expected: not_signed_in
+- name: 'invalid session: item list'
+  exit_code: 1
+  stderr: "[ERROR] 2026/12/18 16:28:10 You are not currently signed in. Please run
+    `op signin --help` for instructions\n"
+  expected: not_signed_in
+- name: 'not signed in: inject'
+  exit_code: 1
+  stderr: "[ERROR] 2026/12/18 16:28:10 error initializing client: You are not currently
+    signed in. Please run `op signin --help` for instructions\n"
+  expected: not_signed_in
+- name: 'invalid session: inject'
+  exit_code: 1
+  stderr: "[ERROR] 2026/12/18 16:28:10 error initializing client: You are not currently
+    signed in. Please run `op signin --help` for instructions\n"
+  expected: not_signed_in
+- name: 'signed in, not found: read'
+  exit_code: 1
+  stderr: '[ERROR] 2026/12/18 16:28:11 could not read secret <reference> could not
+    get item op-agent-missing-vault/missing-item: "op-agent-missing-vault" isn''t
+    a vault in this account. Specify the vault with its ID or name.
+
+    '
+  expected: unknown
+- name: 'signed in, not found: vault get'
+  exit_code: 1
+  stderr: '[ERROR] 2026/12/18 16:28:13 "op-agent-missing-vault" isn''t a vault in
+    this account. Specify the vault with its ID or name.
+
+    '
+  expected: unknown
+- name: 'signed in, not found: item get'
+  exit_code: 1
+  stderr: '[ERROR] 2026/12/18 16:28:14 "op-agent-missing-vault" isn''t a vault in
+    this account. Specify the vault with its ID or name.
+
+    '
+  expected: unknown
+- name: 'signed in, not found: item list'
+  exit_code: 1
+  stderr: '[ERROR] 2026/12/18 16:28:15 "op-agent-missing-vault" isn''t a vault in
+    this account. Specify the vault with its ID or name.
+
+    '
+  expected: unknown
+- name: 'signed in, not found: inject'
+  exit_code: 1
+  stderr: '[ERROR] 2026/12/18 16:28:17 could not get item op-agent-missing-vault/missing-item:
+    "op-agent-missing-vault" isn''t a vault in this account. Specify the vault with
+    its ID or name.
+
+    '
+  expected: unknown

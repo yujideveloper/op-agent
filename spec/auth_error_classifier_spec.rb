@@ -26,6 +26,20 @@ RSpec.describe OpAgent::AuthErrorClassifier do
     end
   end
 
+  context "with the shipped rules" do
+    fixtures.reject { |path| path.include?("/synthetic/") }.each do |path|
+      it "classifies every sample in #{File.basename(path)}" do
+        fixture = YAML.safe_load_file(path)
+        classifier = described_class.load
+        fixture.fetch("samples").each do |sample|
+          kind = classifier.classify(cli_version: fixture.fetch("cli_version"),
+                                     exit_code: sample.fetch("exit_code"), stderr: sample.fetch("stderr"))
+          expect(kind.to_s).to eq(sample.fetch("expected")), sample.fetch("name")
+        end
+      end
+    end
+  end
+
   it "never classifies output of another CLI version" do
     rule = described_class::Rule.new(cli_version: "1.0.0", exit_code: 1, stderr: /\Aexpired\n\z/,
                                      kind: :session_expired)

@@ -8,12 +8,15 @@ Record the versions used: OS, WSL, official Linux CLI, official Windows CLI and 
 
 ## Linux backend
 
-- [ ] `op signin --raw --account ACCOUNT` reads the password from the terminal while its stdout is a pipe, and writes exactly one token line to stdout.
-- [ ] The session variable name (`OP_SESSION` or `OP_SESSION_<identifier>`) and the identifier format for the installed version. Set it as `session_env`.
-- [ ] A command authenticates with only that variable set (no `--session`).
-- [ ] Exit code and stderr for: not signed in, expired session (after 30 minutes idle), signed out, item not found, permission denied, network failure, cancelled sign-in.
-- [ ] Behavior after `op signout`.
-- [ ] `op read` and `op inject` byte output and exit codes through stdin/stdout.
+Checked with the official Linux CLI 2.5.1 on WSL2:
+
+- [x] `op signin --raw --account ACCOUNT` reads the password from the terminal while its stdout is a pipe, and writes exactly one token line to stdout.
+- [x] The session variable is `OP_SESSION_<identifier>` and commands authenticate with only that variable set (no `--session`).
+- [x] A second terminal uses the session without signing in again.
+- [x] `lock`, then `stop`, keeps the agent locked after a lazy restart, and `unlock` asks for the password.
+- [x] Exit code and stderr without a session and with an invalid session token, for every command the agent runs, and for missing vaults and items (`spec/fixtures/cli/2.5.1.yml`).
+- [ ] Exit code and stderr of an expired session (after 30 minutes idle).
+- [ ] Permission denied, network failure and cancelled sign-in.
 
 ### Procedure
 
