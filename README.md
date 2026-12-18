@@ -1,0 +1,154 @@
+# op-agent
+
+A per-user agent for the [1Password CLI](https://developer.1password.com/docs/cli/), in the spirit of `ssh-agent`.
+
+Sign in once, when a secret is first needed, and use `op` from any terminal, script or tool afterwards without `eval "$(op signin)"` or per-shell session variables.
+
+- The agent starts on first use and stops only when asked; no service manager is needed.
+- Authentication and vault access are delegated to the official CLI. op-agent has no cryptography of its own and never stores passwords, tokens or secrets on disk.
+- The same `op` commands work with two backends: the official Linux CLI with password sign-in, or (experimental) the official Windows CLI with 1Password app integration from WSL.
+
+> **Status:** pre-release. The Linux backend is implemented and tested against a fake CLI. Some behavior of the official CLI still needs real-device verification (see [docs/verification.md](docs/verification.md)). The Windows backend is experimental until that verification is done.
+
+## How it works
+
+```text
+op (client) ──Unix socket──> op-agent (daemon) ──> official op / op.exe
+```
+
+- `bin/op` is a wrapper that sends allowlisted operations to the agent over a private Unix domain socket.
+- When the Linux backend needs a session, the client runs the official `op signin --raw` on your terminal. Its stdout is a pipe handed over by the agent (`UNIXSocket#send_io`), so the session token goes straight to the agent and never passes through the client, your shell or your environment.
+- The agent keeps the token in memory and passes it only to the official CLI processes it starts, through the session environment variable. It never appears in a command line.
+- `op run` resolves secret references through the agent and then starts your command locally, so it runs in your directory, with your environment and terminal.
+
+## Requirements
+
+- Linux or WSL2
+- Ruby 3.3 or later (standard library only)
+- The official 1Password CLI, with your account added (`op account add`)
+
+## Installation
+
+```sh
+git clone https://github.com/yujideveloper/op-agent.git
+mkdir -p ~/.local/bin
+ln -s "$PWD/op-agent/bin/op" ~/.local/bin/op
+ln -s "$PWD/op-agent/bin/op-agent" ~/.local/bin/op-agent
+```
+
+Put `~/.local/bin` before the directory of the official CLI in `PATH`, and configure the official CLI's absolute path as shown below. The wrapper never looks up `op` on `PATH`, so it cannot call itself.
+
+## Configuration
+
+`~/.config/op-agent/config.yml` (or the path in `OP_AGENT_CONFIG`). The file must not be writable by other users.
+
+Linux backend:
+
+```yaml
+backend: linux
+executable: /usr/bin/op
+account: my
+session_env: OP_SESSION_<identifier>
+```
+
+Windows backend (experimental, from WSL):
+
+```yaml
+backend: windows
+executable: /mnt/c/path/to/op.exe
+account: my  # optional
+```
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `backend` | (required) | `linux` or `windows` |
+| `executable` | (required) | Absolute path of the official CLI |
+| `account` | (required for `linux`) | Account shorthand, sign-in address or ID, passed as `--account` |
+| `session_env` | (required for `linux`) | Name of the session variable the official CLI reads; see below |
+| `runtime_dir` | `~/.local/state/op-agent/run` | Socket, process lock and lock marker |
+| `log_file` | `<runtime_dir>/../agent.log` | Log of the background agent |
+| `command_timeout` | `120` | Seconds per official CLI command |
+| `auth_timeout` | `180` | Seconds to finish signing in |
+| `request_timeout` | `10` | Seconds to send a request or wait for a busy agent |
+| `start_timeout` | `10` | Seconds to wait for a starting agent |
+| `max_frame_size` | `16777216` | Largest IPC message in bytes |
+
+Changing the configuration requires `op-agent restart`.
+
+### Session variable
+
+The official CLI documents both `OP_SESSION` and `OP_SESSION_<identifier>`, and which one applies depends on the CLI version. op-agent sets only the variable you configure. To see the name your CLI uses without printing the token:
+
+```sh
+/usr/bin/op signin --account my | sed 's/=.*/=<redacted>/'
+```
+
+## Usage
+
+```sh
+op read 'op://Private/example/password'      # starts the agent and signs in if needed
+op item get example --format json            # from any other terminal: no prompt
+op run --no-masking --env-file=.env -- bin/rails server
+
+op-agent status    # running? locked?
+op-agent unlock    # sign in now / clear an explicit lock
+op-agent lock      # sign out and refuse requests until unlocked
+op-agent stop      # stop the agent (the next op command starts it again)
+op-agent start | restart | serve
+```
+
+Without a terminal (for example from an editor or an AI agent), a request that needs a new sign-in fails and asks you to run `op-agent unlock` in a terminal.
+
+### Supported commands
+
+| Command | Notes |
+| --- | --- |
+| `op read REF` | `-n`, and `-o FILE [--file-mode MODE] [-f]` written by the wrapper |
+| `op item get` / `op item list` | Read-only options: `--vault`, `--fields`, `--otp`, `--include-archive`, `--categories`, `--tags`, `--long` |
+| `op vault get` / `op vault list` | |
+| `op inject` | Template from `-i FILE` or stdin; output to stdout or `-o FILE` written by the wrapper |
+| `op run --no-masking [--env-file FILE]... -- CMD` | See below |
+| `op signin` / `op signout` | Same as `op-agent unlock` / `op-agent lock` |
+| `op --version` | Wrapper and official CLI versions |
+
+`--format`, `--iso-timestamps` and `--no-color` are accepted by every command above. Everything else, including `--account`, `--session`, `--config`, `--cache` and `--debug`, is refused. Use the official CLI directly for account setup and other commands.
+
+### `op run`
+
+- Output masking is not implemented, so `--no-masking` is required.
+- Values that are exactly a secret reference (`op://...`) are resolved, from the environment and from env files. Env files override the environment and later files override earlier ones. A reference inside a longer value is an error.
+- Env files support `KEY=value`, `KEY='literal'`, `KEY="text"`, blank lines and `#` comments. Expansion, escapes, `export`, inline comments and multi-line values are rejected rather than guessed.
+- The command starts only after every reference is resolved. `OP_SESSION*`, `OP_SERVICE_ACCOUNT_TOKEN`, `OP_CONNECT_TOKEN` and `OP_CONNECT_HOST` are never passed to it.
+
+## Lock and lifecycle
+
+- `op-agent lock` (or `op signout`) stops running operations, signs out the session and refuses requests. The lock is saved as an empty file `locked` in the runtime directory, so it survives `stop`, `restart` and reboots, and only a successful `op-agent unlock` clears it.
+- With the Windows backend, locking the agent does not lock the 1Password app; lock the app to revoke its authorization.
+- The Linux session is not kept across agent restarts; the next request signs in again.
+
+## Re-authentication
+
+The official CLI signals an expired session only through its error message. op-agent recognizes it only when a rule for the exact CLI version, exit code and message exists in [`lib/op_agent/auth_error_rules.yml`](lib/op_agent/auth_error_rules.yml); then it signs in again and retries read operations once. Otherwise the original error is shown with a hint to run `op-agent unlock`. Rules must come from observed output, see [docs/verification.md](docs/verification.md).
+
+## Security model
+
+The trust boundary is your user account, as with `ssh-agent`, but the agent returns secrets, not signatures:
+
+> **Any process running as your user, including AI coding agents and the dependencies of your tools, can read the secrets of the signed-in account through the agent while it is unlocked.**
+
+Use a separate user, a separate environment or a restricted account if that is not acceptable.
+
+- The runtime directory must be owned by you with mode 0700; the socket is 0600 and peers are checked with `getpeereid`. There is no TCP port and no fallback to a shared directory.
+- Only allowlisted operations run, with an argv built by the agent and a minimal environment. Clients cannot choose the executable, its path or its environment.
+- The log records only operation kinds, outcomes, durations and state changes, never arguments, references, output or tokens.
+- Memory cannot be reliably cleared in Ruby, and op-agent does not protect against root, ptrace or swap. Core dumps of the agent are disabled where possible.
+
+## Development
+
+```sh
+bundle install
+bundle exec rspec      # uses a fake CLI; no real account is needed
+bundle exec rubocop
+```
+
+Integration tests run the real `bin/op` and `bin/op-agent` against `spec/support/fake_op.rb`, including sign-in on a pseudo terminal.
