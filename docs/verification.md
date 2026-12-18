@@ -69,7 +69,7 @@ Rules apply only to the exact CLI version they were observed with; any other ver
 
 ## Windows backend
 
-Required before the Windows backend is considered complete. Checked with the official Windows CLI 2.43.0 from WSL2:
+Checked with the official Windows CLI 2.43.0 from WSL2:
 
 - [x] `op.exe --version` runs from a process without `WSL_INTEROP`, including one started with `setsid` and from the daemonized agent.
 - [x] A request through the background agent makes the 1Password app ask for approval.
@@ -79,13 +79,16 @@ Required before the Windows backend is considered complete. Checked with the off
 - [x] A request without a controlling terminal (`setsid -w bin/op vault list`) also makes the app ask for approval. This is intended: AI agents and editors can use `op run` and approve on the desktop.
 - [x] An approval expires after the app's idle limit: a request after 17 minutes without requests asked for approval again.
 - [x] `op run --no-masking` from a process without a controlling terminal (an AI coding agent's shell) injected a value byte for byte identical to `op.exe read --no-newline` run directly (compared by length and SHA-256). No approval was asked: the approval given to `unlock` 7 minutes earlier still applied.
-- [ ] The absolute limit of an approval (12 hours according to the official documentation).
 - [x] Closing the terminal that started the agent: the agent and interop keep working, but the next request asks for approval again. After that one approval, requests from the same and from other terminals are shared again.
 - [x] `lock` refuses requests, the lock survives `stop` and a lazy restart, and `unlock` runs a read through the app and clears the lock. After the restart, `unlock` asked for approval again.
+
+Not checked yet, and not needed for the Windows backend to work:
+
+- [ ] The absolute limit of an approval (12 hours according to the official documentation). op-agent does not depend on it: when an approval has expired, the app asks again, as observed after the idle limit.
 
 op-agent does not search `/run/WSL/` for interop sockets. That would only be considered if a safe way to identify the expected Windows user and session is confirmed.
 
 ## Platform behavior
 
-- [ ] File descriptor passing, controlling terminal handling, `getpeereid`, daemonizing and `flock` behave on WSL2 as in the integration tests.
-- [ ] The agent keeps running after the terminal that started it is closed, and is reachable from a new terminal.
+- [x] File descriptor passing, controlling terminal handling, `getpeereid`, daemonizing and `flock` behave on WSL2 as in the integration tests: the whole test suite, including the integration tests, passes on WSL2, and sign-in and lazy start work there with the official Linux CLI.
+- [x] The agent keeps running after the terminal that started it is closed, and is reachable from a new terminal (checked with the Windows backend).
