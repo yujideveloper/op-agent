@@ -18,7 +18,10 @@ Checked with the official Linux CLI 2.5.1 on WSL2:
 - [x] Exit code and stderr of an expired session (after 35 minutes idle): the same messages as a missing session.
 - [x] After 43 minutes idle, `op vault list` on a terminal recognized the expired session, asked for the password and retried the read once.
 - [x] After 39 minutes idle, `setsid -w bin/op vault list` (no controlling terminal) failed with `AUTH_REQUIRED` and the `op-agent unlock` hint, without prompting.
-- [ ] Permission denied, network failure and cancelled sign-in.
+
+Not checked yet, and not needed for the Linux backend to work:
+
+- [ ] Output for permission denied, network failure and cancelled sign-in. Output without a matching rule is never treated as an authentication error: the original error is shown, with the `op-agent unlock` hint. A wrong password and a sign-in cancelled with Ctrl-C are covered by the integration tests.
 
 ### Procedure
 
