@@ -2,10 +2,8 @@
 
 source "https://rubygems.org"
 
-# op-agent has no runtime dependencies beyond the Ruby standard library.
-group :development, :test do
-  gem "rspec", "~> 3.13"
-  gem "rubocop", "~> 1.92", require: false
-  gem "rubocop-performance", require: false
-  gem "rubocop-rspec", require: false
-end
+# Development tools only; op-agent itself uses the Ruby standard library.
+gem "rspec", "~> 3.13", require: false
+gem "rubocop", "~> 1.92", require: false
+gem "rubocop-performance", require: false
+gem "rubocop-rspec", require: false
