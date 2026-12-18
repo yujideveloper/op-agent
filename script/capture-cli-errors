@@ -8,10 +8,10 @@
 # Usage:
 #   script/capture-cli-errors [--expired] [--redact TEXT]... [OUTPUT]
 #
-# Without --expired, runs scenarios that need no valid session plus
-# "not found" scenarios through a signed-in agent. With --expired, runs
-# only the expired-session scenario through the agent; use it after the
-# session has been idle for more than 30 minutes.
+# Without --expired, runs every command the agent uses without a session
+# and with an invalid one, plus "not found" cases through a signed-in
+# agent. With --expired, runs the "not found" cases through the agent
+# again; use it after the session has been idle for more than 30 minutes.
 #
 # Stdout of the CLI is never stored, only its size. Review the output
 # before adding it to the repository.
@@ -43,22 +43,37 @@ redactor = OpAgent::Verification::Redactor.new([config.account, *options[:redact
 version = Open3.capture2(base_env, config.executable, "--version", unsetenv_others: true).first.strip
 output = ARGV.first || File.join(ROOT, "tmp", "cli-capture", "#{version}#{"-expired" if options[:expired]}.yml")
 
+# Commands the agent runs, with arguments that name nothing real, so the
+# output cannot contain vault or item names even when a command succeeds.
+TEMPLATE = "value: {{ #{MISSING_REFERENCE} }}\n".freeze
+COMMANDS = {
+  "whoami" => [["whoami"], ""],
+  "read" => [["read", MISSING_REFERENCE], ""],
+  "vault get" => [["vault", "get", MISSING_VAULT], ""],
+  "vault list" => [%w[vault list], ""],
+  "item get" => [["item", "get", "missing-item", "--vault", MISSING_VAULT], ""],
+  "item list" => [["item", "list", "--vault", MISSING_VAULT], ""],
+  "inject" => [["inject"], TEMPLATE]
+}.freeze
+# Commands that fail even with a valid session, for the agent scenarios.
+AGENT_COMMANDS = COMMANDS.slice("read", "vault get", "item get", "item list", "inject").freeze
+
 # Runs the official CLI directly, with or without a dummy session. It runs
 # in a new session without a controlling terminal so that it cannot
 # prompt for a password.
-direct = lambda do |args, session: nil|
+direct = lambda do |args, stdin, session: nil|
   env = session ? base_env.merge(config.session_env => session) : base_env
   stdout, stderr, status = Open3.capture3(env, "/usr/bin/setsid", "--wait", config.executable, *args,
                                           "--account", config.account,
-                                          stdin_data: "", binmode: true, unsetenv_others: true)
+                                          stdin_data: stdin, binmode: true, unsetenv_others: true)
   [status.exitstatus, stderr, stdout.bytesize]
 end
 
 # Runs a command through the wrapper and the agent, which holds the real
 # session. Lines added by op-agent itself are dropped.
-through_agent = lambda do |args|
+through_agent = lambda do |args, stdin|
   stdout, stderr, status = Open3.capture3("/usr/bin/setsid", "--wait", RbConfig.ruby, File.join(ROOT, "bin", "op"),
-                                          *args, stdin_data: "", binmode: true)
+                                          *args, stdin_data: stdin, binmode: true)
   wrapper_lines, cli_lines = stderr.lines.partition { |l| l.start_with?("op-agent: ") }
   if wrapper_lines.any? { |l| l.include?("(AUTH_REQUIRED)") || l.include?("(LOCKED)") }
     abort "the agent is not signed in; run `op-agent unlock` first"
@@ -66,18 +81,20 @@ through_agent = lambda do |args|
   [status.exitstatus, cli_lines.join, stdout.bytesize]
 end
 
-scenarios = if options[:expired]
-              { "session expired (idle > 30 minutes)" => -> { through_agent.call(["vault", "get", MISSING_VAULT]) } }
-            else
-              {
-                "not signed in: whoami" => -> { direct.call(["whoami"]) },
-                "not signed in: read" => -> { direct.call(["read", MISSING_REFERENCE]) },
-                "invalid session: whoami" => -> { direct.call(["whoami"], session: DUMMY_TOKEN) },
-                "invalid session: read" => -> { direct.call(["read", MISSING_REFERENCE], session: DUMMY_TOKEN) },
-                "vault not found" => -> { through_agent.call(["vault", "get", MISSING_VAULT]) },
-                "reference not found" => -> { through_agent.call(["read", MISSING_REFERENCE]) }
-              }
-            end
+scenarios = {}
+if options[:expired]
+  AGENT_COMMANDS.each do |name, (args, stdin)|
+    scenarios["session expired: #{name}"] = -> { through_agent.call(args, stdin) }
+  end
+else
+  COMMANDS.each do |name, (args, stdin)|
+    scenarios["not signed in: #{name}"] = -> { direct.call(args, stdin) }
+    scenarios["invalid session: #{name}"] = -> { direct.call(args, stdin, session: DUMMY_TOKEN) }
+  end
+  AGENT_COMMANDS.each do |name, (args, stdin)|
+    scenarios["signed in, not found: #{name}"] = -> { through_agent.call(args, stdin) }
+  end
+end
 
 samples = scenarios.map do |name, scenario|
   exit_code, stderr, stdout_size = scenario.call
