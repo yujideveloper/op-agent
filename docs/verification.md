@@ -15,10 +15,49 @@ Record the versions used: OS, WSL, official Linux CLI, official Windows CLI and 
 - [ ] Behavior after `op signout`.
 - [ ] `op read` and `op inject` byte output and exit codes through stdin/stdout.
 
+### Procedure
+
+Run these from the repository root. Replace `my` with your account shorthand.
+
+1. Find the session variable name without printing the token:
+
+   ```sh
+   /usr/bin/op signin --account my | sed 's/=.*/=<redacted>/'
+   ```
+
+2. Create `~/.config/op-agent/config.yml` with `backend: linux`, `executable`, `account` and the `session_env` found above, then `chmod 600` it.
+3. Sign in and use the agent from two terminals:
+
+   ```sh
+   bin/op-agent unlock        # terminal 1: password prompt of the official CLI
+   bin/op vault list          # terminal 2: no prompt
+   ```
+
+4. Check that the lock survives a restart:
+
+   ```sh
+   bin/op-agent lock && bin/op-agent stop
+   bin/op vault list          # must fail with LOCKED
+   bin/op-agent unlock        # must ask for the password
+   ```
+
+5. Capture error output. The script stores exit codes and stderr with identifying values replaced, never stdout:
+
+   ```sh
+   script/capture-cli-errors                  # writes tmp/cli-capture/<version>.yml
+   ```
+
+   Pass `--redact TEXT` for anything else that must not be stored. Review the file before using it.
+6. Leave the agent idle for more than 30 minutes, then capture the expired session:
+
+   ```sh
+   script/capture-cli-errors --expired        # writes tmp/cli-capture/<version>-expired.yml
+   ```
+
 ### Adding authentication error rules
 
-1. Save the observed output as a fixture in `spec/fixtures/cli/<cli-version>.yml`, in the format of `spec/fixtures/cli/synthetic/example.yml`, with every secret and identifier removed. Include samples that must *not* be classified as authentication errors.
-2. Add the matching rules to `lib/op_agent/auth_error_rules.yml`.
+1. Merge the reviewed captures into `spec/fixtures/cli/<cli-version>.yml`, in the format of `spec/fixtures/cli/synthetic/example.yml`, and set `expected` for each sample. Keep samples that must *not* be classified as authentication errors.
+2. Add the matching rules to `lib/op_agent/auth_error_rules.yml` and to the fixture's `rules`.
 3. Run `bundle exec rspec spec/auth_error_classifier_spec.rb`.
 
 Rules apply only to the exact CLI version they were observed with; any other version reports errors as they are.

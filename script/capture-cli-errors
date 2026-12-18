@@ -1,0 +1,99 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Captures exit codes and stderr of the official CLI in error situations,
+# with identifying values removed, as a draft fixture for
+# spec/fixtures/cli/. See docs/verification.md.
+#
+# Usage:
+#   script/capture-cli-errors [--expired] [--redact TEXT]... [OUTPUT]
+#
+# Without --expired, runs scenarios that need no valid session plus
+# "not found" scenarios through a signed-in agent. With --expired, runs
+# only the expired-session scenario through the agent; use it after the
+# session has been idle for more than 30 minutes.
+#
+# Stdout of the CLI is never stored, only its size. Review the output
+# before adding it to the repository.
+
+require "open3"
+require "optparse"
+require "yaml"
+require_relative "../lib/op_agent"
+require_relative "../lib/op_agent/verification/redactor"
+
+ROOT = File.expand_path("..", __dir__)
+MISSING_VAULT = "op-agent-missing-vault"
+MISSING_REFERENCE = "op://#{MISSING_VAULT}/missing-item/password".freeze
+DUMMY_TOKEN = "op-agent-invalid-session-token"
+
+options = { expired: false, redact: [] }
+OptionParser.new do |opts|
+  opts.banner = "Usage: script/capture-cli-errors [--expired] [--redact TEXT]... [OUTPUT]"
+  opts.on("--expired", "capture the expired-session scenario only") { options[:expired] = true }
+  opts.on("--redact TEXT", "also replace TEXT in the output") { |t| options[:redact] << t }
+end.parse!
+
+config = OpAgent::Config.load
+abort "capture-cli-errors supports the linux backend only" unless config.linux?
+config.verify_executable!(wrapper_paths: OpAgent::Lifecycle::WRAPPER_BINS)
+
+base_env = OpAgent::Backends.minimal_env
+redactor = OpAgent::Verification::Redactor.new([config.account, *options[:redact]])
+version = Open3.capture2(base_env, config.executable, "--version", unsetenv_others: true).first.strip
+output = ARGV.first || File.join(ROOT, "tmp", "cli-capture", "#{version}#{"-expired" if options[:expired]}.yml")
+
+# Runs the official CLI directly, with or without a dummy session. It runs
+# in a new session without a controlling terminal so that it cannot
+# prompt for a password.
+direct = lambda do |args, session: nil|
+  env = session ? base_env.merge(config.session_env => session) : base_env
+  stdout, stderr, status = Open3.capture3(env, "/usr/bin/setsid", "--wait", config.executable, *args,
+                                          "--account", config.account,
+                                          stdin_data: "", binmode: true, unsetenv_others: true)
+  [status.exitstatus, stderr, stdout.bytesize]
+end
+
+# Runs a command through the wrapper and the agent, which holds the real
+# session. Lines added by op-agent itself are dropped.
+through_agent = lambda do |args|
+  stdout, stderr, status = Open3.capture3("/usr/bin/setsid", "--wait", RbConfig.ruby, File.join(ROOT, "bin", "op"),
+                                          *args, stdin_data: "", binmode: true)
+  wrapper_lines, cli_lines = stderr.lines.partition { |l| l.start_with?("op-agent: ") }
+  if wrapper_lines.any? { |l| l.include?("(AUTH_REQUIRED)") || l.include?("(LOCKED)") }
+    abort "the agent is not signed in; run `op-agent unlock` first"
+  end
+  [status.exitstatus, cli_lines.join, stdout.bytesize]
+end
+
+scenarios = if options[:expired]
+              { "session expired (idle > 30 minutes)" => -> { through_agent.call(["vault", "get", MISSING_VAULT]) } }
+            else
+              {
+                "not signed in: whoami" => -> { direct.call(["whoami"]) },
+                "not signed in: read" => -> { direct.call(["read", MISSING_REFERENCE]) },
+                "invalid session: whoami" => -> { direct.call(["whoami"], session: DUMMY_TOKEN) },
+                "invalid session: read" => -> { direct.call(["read", MISSING_REFERENCE], session: DUMMY_TOKEN) },
+                "vault not found" => -> { through_agent.call(["vault", "get", MISSING_VAULT]) },
+                "reference not found" => -> { through_agent.call(["read", MISSING_REFERENCE]) }
+              }
+            end
+
+samples = scenarios.map do |name, scenario|
+  exit_code, stderr, stdout_size = scenario.call
+  { "name" => name, "exit_code" => exit_code, "stderr" => redactor.redact(stderr),
+    "stdout_bytes" => stdout_size, "expected" => "TODO" }
+end
+
+document = { "cli_version" => version, "captured_on" => Time.now.utc.strftime("%Y-%m-%d"), "rules" => [],
+             "samples" => samples }
+require "fileutils"
+FileUtils.mkdir_p(File.dirname(output), mode: 0o700)
+File.write(output, "# Draft captured by script/capture-cli-errors. Review before committing.\n#{YAML.dump(document)}")
+File.chmod(0o600, output)
+
+samples.each do |sample|
+  puts "== #{sample["name"]} (exit #{sample["exit_code"]}, stdout #{sample["stdout_bytes"]} bytes)"
+  puts sample["stderr"]
+end
+puts "\nwritten to #{output}"
