@@ -16,6 +16,7 @@
 #   calls           one line per invocation: the argv without values
 #   envs            one line per invocation: sorted environment names
 #   version         output of --version
+#   accounts.json   output of `account list --format=json`
 
 require "json"
 require "io/console"
@@ -82,6 +83,7 @@ module FakeOpCli
     in ["--version"] then puts(state("version") || "2.0.0-fake")
     in ["signin", "--raw"] then signin
     in ["signout"] then exit 0
+    in ["account", "list", "--format=json"] then $stdout.write(state("accounts.json") || "[]\n")
     in ["whoami"] then session_valid? ? puts("fake user") : fail_auth
     in ["read", *rest]
       fail_auth unless session_valid?

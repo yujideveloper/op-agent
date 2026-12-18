@@ -1,0 +1,94 @@
+# bash completion for op-agent: op (the wrapper) and op-agent.
+# Load with: eval "$(op-agent completion bash)"
+
+_op_agent_words() {
+  cur="${COMP_WORDS[COMP_CWORD]}"
+  prev="${COMP_WORDS[COMP_CWORD-1]}"
+  if [[ $cur == = ]]; then
+    cur=""
+  elif [[ $prev == = ]]; then
+    prev="${COMP_WORDS[COMP_CWORD-2]}"
+  fi
+}
+
+_op_agent_files() {
+  type compopt &>/dev/null && compopt -o filenames
+  COMPREPLY=($(compgen -f -- "$cur"))
+}
+
+_op_agent_op() {
+  local cur prev cmd opts i
+  COMPREPLY=()
+  _op_agent_words
+
+  if [[ ${COMP_WORDS[1]} == run ]]; then
+    for ((i = 2; i < COMP_CWORD; i++)); do
+      if [[ ${COMP_WORDS[i]} == -- ]]; then
+        if ((i == COMP_CWORD - 1)); then
+          COMPREPLY=($(compgen -c -- "$cur"))
+        else
+          _op_agent_files
+        fi
+        return
+      fi
+    done
+  fi
+
+  case "$prev" in
+    --format) COMPREPLY=($(compgen -W "@@FORMATS@@" -- "$cur")); return ;;
+    @@FILE_OPTIONS@@) _op_agent_files; return ;;
+    @@VALUE_OPTIONS@@) return ;;
+  esac
+
+  if ((COMP_CWORD == 1)); then
+    COMPREPLY=($(compgen -W "@@OP_COMMANDS@@" -- "$cur"))
+    return
+  fi
+
+  cmd="${COMP_WORDS[1]}"
+  if [[ $cmd == item || $cmd == vault ]]; then
+    if ((COMP_CWORD == 2)); then
+      COMPREPLY=($(compgen -W "get list" -- "$cur"))
+      return
+    fi
+    cmd="$cmd ${COMP_WORDS[2]}"
+  fi
+
+  opts=""
+  case "$cmd" in
+@@OP_CASES@@
+  esac
+  if [[ $cmd == run ]]; then
+    COMPREPLY=($(compgen -W "$opts --" -- "$cur"))
+  elif [[ $cur == -* ]]; then
+    COMPREPLY=($(compgen -W "$opts" -- "$cur"))
+  fi
+}
+
+_op_agent_agent() {
+  local cur prev
+  COMPREPLY=()
+  _op_agent_words
+
+  if ((COMP_CWORD == 1)); then
+    COMPREPLY=($(compgen -W "@@AGENT_COMMANDS@@" -- "$cur"))
+    return
+  fi
+
+  case "${COMP_WORDS[1]}" in
+    init)
+      case "$prev" in
+        --backend) COMPREPLY=($(compgen -W "@@BACKENDS@@" -- "$cur")) ;;
+        --executable) _op_agent_files ;;
+        --account) ;;
+        *) COMPREPLY=($(compgen -W "@@INIT_OPTIONS@@" -- "$cur")) ;;
+      esac
+      ;;
+    completion)
+      ((COMP_CWORD == 2)) && COMPREPLY=($(compgen -W "@@SHELLS@@" -- "$cur"))
+      ;;
+  esac
+}
+
+complete -F _op_agent_op op
+complete -F _op_agent_agent op-agent

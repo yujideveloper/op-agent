@@ -110,7 +110,7 @@ module OpAgent
 
     # The official CLI must be a real executable and must not be the
     # wrapper itself, which would recurse.
-    def verify_executable!(wrapper_paths: [])
+    def self.verify_executable!(executable, wrapper_paths: [])
       stat = File.stat(executable)
       raise ConfigError, "executable #{executable} is not a regular file" unless stat.file?
       raise ConfigError, "executable #{executable} is not executable" unless File.executable?(executable)
@@ -122,6 +122,10 @@ module OpAgent
       raise ConfigError, "executable #{executable} points to the op-agent wrapper; set the official CLI path"
     rescue Errno::ENOENT, Errno::EACCES, Errno::ENOTDIR => e
       raise ConfigError, "executable #{executable}: #{e.message}"
+    end
+
+    def verify_executable!(wrapper_paths: [])
+      self.class.verify_executable!(executable, wrapper_paths: wrapper_paths)
     end
 
     private

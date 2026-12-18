@@ -19,6 +19,10 @@ module OpAgent
           op-agent stop       stop the agent
           op-agent restart    stop and start the agent
           op-agent version    show the version
+          op-agent init --backend linux|windows [--executable PATH] [--account ACCOUNT] [--force]
+                              write the configuration file
+          op-agent completion bash
+                              print the shell completion script
 
         Configuration: #{Config.default_path} (override with OP_AGENT_CONFIG)
       TEXT
@@ -31,7 +35,9 @@ module OpAgent
 
       def call(argv)
         command = argv.first
-        raise UsageError, "unexpected arguments: #{argv.drop(1).join(" ")}" if argv.size > 1 && command != "serve"
+        if argv.size > 1 && !%w[serve init completion].include?(command)
+          raise UsageError, "unexpected arguments: #{argv.drop(1).join(" ")}"
+        end
 
         run_command(command, argv.drop(1))
       rescue UsageError => e
@@ -54,6 +60,8 @@ module OpAgent
         when "lock" then lock
         when "stop" then stop
         when "restart" then restart
+        when "init" then Commands::Init.new(stdout: @stdout).call(rest)
+        when "completion" then completion(rest)
         else raise UsageError, "unknown command: #{command} (see `op-agent help`)"
         end
       end
@@ -139,6 +147,13 @@ module OpAgent
         lifecycle.stop
         lifecycle.start
         print_line("op-agent restarted")
+      end
+
+      def completion(rest)
+        raise UsageError, "usage: op-agent completion #{Completion::SHELLS.join("|")}" unless rest.size == 1
+
+        @stdout.write(Completion.script(rest.first))
+        0
       end
 
       def print_help

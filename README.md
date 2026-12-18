@@ -42,6 +42,18 @@ Put `~/.local/bin` before the directory of the official CLI in `PATH`, and confi
 
 `~/.config/op-agent/config.yml` (or the path in `OP_AGENT_CONFIG`). The file must not be writable by other users.
 
+`op-agent init` writes it for you:
+
+```sh
+op-agent init --backend linux     # or: --backend windows
+```
+
+- The official CLI (`op` or `op.exe`) is looked up on `PATH`, skipping the op-agent wrapper; pass `--executable PATH` to choose one.
+- For the Linux backend, the account and the session variable come from `op account list`, which needs no sign-in. With several accounts, pass `--account` with a shorthand, sign-in address, email or ID. The session variable is set to `OP_SESSION_<user ID>`, the name observed with the official Linux CLI 2.5.1.
+- An existing file is kept unless you pass `--force`.
+
+Or write it by hand.
+
 Linux backend:
 
 ```yaml
@@ -83,6 +95,16 @@ The official CLI documents both `OP_SESSION` and `OP_SESSION_<identifier>`, and 
 /usr/bin/op signin --account my | sed 's/=.*/=<redacted>/'
 ```
 
+## Shell completion
+
+Bash completion for `op` and `op-agent`, covering only the commands and options the wrapper accepts. Add this to `~/.bashrc`, after `PATH` is set:
+
+```sh
+eval "$(op-agent completion bash)"
+```
+
+It replaces the official CLI's completion for `op`. Vault and item names are not completed, so pressing Tab never contacts the agent.
+
 ## Usage
 
 ```sh
@@ -95,6 +117,8 @@ op-agent unlock    # sign in now / clear an explicit lock
 op-agent lock      # sign out and refuse requests until unlocked
 op-agent stop      # stop the agent (the next op command starts it again)
 op-agent start | restart | serve
+op-agent init --backend linux|windows   # write the configuration file
+op-agent completion bash                # print the shell completion script
 ```
 
 Without a terminal (for example from an editor or an AI agent):
