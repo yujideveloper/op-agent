@@ -17,7 +17,7 @@ Checked with the official Linux CLI 2.5.1 on WSL2:
 - [x] Exit code and stderr without a session and with an invalid session token, for every command the agent runs, and for missing vaults and items (`spec/fixtures/cli/2.5.1.yml`).
 - [x] Exit code and stderr of an expired session (after 35 minutes idle): the same messages as a missing session.
 - [x] After 43 minutes idle, `op vault list` on a terminal recognized the expired session, asked for the password and retried the read once.
-- [ ] Without a terminal, an expired session fails with `AUTH_REQUIRED` and the `op-agent unlock` hint (covered by the integration tests with the fake CLI).
+- [x] After 39 minutes idle, `setsid -w bin/op vault list` (no controlling terminal) failed with `AUTH_REQUIRED` and the `op-agent unlock` hint, without prompting.
 - [ ] Permission denied, network failure and cancelled sign-in.
 
 ### Procedure
