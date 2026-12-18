@@ -1,0 +1,25 @@
+# Synthetic fixture: demonstrates the format only. It was NOT captured
+# from the official CLI and must not be copied into
+# lib/op_agent/auth_error_rules.yml.
+#
+# Fixtures captured during real-device verification go next to this file,
+# one per CLI version, with secrets, account names and item names removed.
+cli_version: "0.0.0-synthetic"
+rules:
+  - cli_version: "0.0.0-synthetic"
+    exit_code: 1
+    stderr: '\[ERROR\] \d{4}/\d\d/\d\d \d\d:\d\d:\d\d session expired\n'
+    kind: session_expired
+samples:
+  - name: expired session
+    exit_code: 1
+    stderr: "[ERROR] 2026/01/01 00:00:00 session expired\n"
+    expected: session_expired
+  - name: item not found
+    exit_code: 1
+    stderr: "[ERROR] 2026/01/01 00:00:00 \"example\" isn't an item\n"
+    expected: unknown
+  - name: same text, different exit code
+    exit_code: 6
+    stderr: "[ERROR] 2026/01/01 00:00:00 session expired\n"
+    expected: unknown

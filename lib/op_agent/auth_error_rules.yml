@@ -1,0 +1,16 @@
+# Authentication error rules for the official Linux CLI.
+#
+# Add a rule only for output observed with the listed CLI version, and add
+# the matching sanitized sample to spec/fixtures/cli/. `stderr` is a
+# regular expression that must match the whole stderr text.
+#
+# Example:
+#
+# - cli_version: "2.x.y"
+#   exit_code: 1
+#   stderr: '\[ERROR\] \d{4}/\d\d/\d\d \d\d:\d\d:\d\d <observed message>\n'
+#   kind: session_expired
+#
+# Until rules exist for the installed version, every failure is reported as
+# is and `op-agent unlock` is suggested for re-authentication.
+[]

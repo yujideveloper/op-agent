@@ -1,0 +1,6 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../lib/op_agent"
+
+exit OpAgent::Cli::OpCommand.new.call(ARGV)
