@@ -152,3 +152,7 @@ bundle exec rubocop
 ```
 
 Integration tests run the real `bin/op` and `bin/op-agent` against `spec/support/fake_op.rb`, including sign-in on a pseudo terminal.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
