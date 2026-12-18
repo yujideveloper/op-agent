@@ -97,7 +97,10 @@ op-agent stop      # stop the agent (the next op command starts it again)
 op-agent start | restart | serve
 ```
 
-Without a terminal (for example from an editor or an AI agent), a request that needs a new sign-in fails and asks you to run `op-agent unlock` in a terminal.
+Without a terminal (for example from an editor or an AI agent):
+
+- Linux backend: a request that needs a new sign-in fails and asks you to run `op-agent unlock` in a terminal.
+- Windows backend: the 1Password app asks for approval on the desktop as usual, so an AI agent can use `op run` and you approve the request. While the app's authorization lasts, requests through the agent need no new approval.
 
 ### Supported commands
 

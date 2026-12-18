@@ -69,13 +69,17 @@ Rules apply only to the exact CLI version they were observed with; any other ver
 
 ## Windows backend
 
-Required before the Windows backend is considered complete:
+Required before the Windows backend is considered complete. Checked with the official Windows CLI 2.43.0 from WSL2:
 
-- [x] `op.exe --version` runs from a process without `WSL_INTEROP`, including one started with `setsid` (checked with CLI 2.43.0).
-- [ ] An authorization prompt from the 1Password app appears for a request from the background agent, and how long an approval lasts (per process, per agent, idle and absolute limits).
-- [ ] Whether approvals are shared between repeated `op.exe` runs from the same agent. If every request needs a new approval, document that limitation or revisit the design within the official authorization model.
-- [ ] Behavior when the approval is denied or times out, and whether a request without a terminal can trigger an approval prompt.
+- [x] `op.exe --version` runs from a process without `WSL_INTEROP`, including one started with `setsid` and from the daemonized agent.
+- [x] A request through the background agent makes the 1Password app ask for approval.
+- [x] Approvals are shared: after one approval, later requests through the agent, from the same and from another terminal, ran without a prompt, although every request starts a new `op.exe` process.
+- [x] Denying the prompt: `[ERROR] ... authorization prompt dismissed, please try again`, exit code 1, after about 2 seconds.
+- [x] Leaving the prompt unanswered: `[ERROR] ... authorization timeout`, exit code 1, after about 60 seconds (before the agent's `command_timeout`).
+- [x] A request without a controlling terminal (`setsid -w bin/op vault list`) also makes the app ask for approval. This is intended: AI agents and editors can use `op run` and approve on the desktop.
+- [ ] How long an approval lasts (idle and absolute limits).
 - [ ] Interop after the WSL session that started the agent has ended.
+- [ ] `lock`, `stop` and a lazy restart keep refusing requests, and `unlock` asks the app for approval.
 
 op-agent does not search `/run/WSL/` for interop sockets. That would only be considered if a safe way to identify the expected Windows user and session is confirmed.
 
