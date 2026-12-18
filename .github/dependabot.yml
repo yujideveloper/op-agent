@@ -1,0 +1,14 @@
+version: 2
+updates:
+  # Workflow actions. Dependabot also updates .github/workflows/actions.lock
+  # for workflows recorded in it.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  # Development gems (RSpec, RuboCop). op-agent has no runtime gems.
+  - package-ecosystem: bundler
+    directory: /
+    schedule:
+      interval: weekly
