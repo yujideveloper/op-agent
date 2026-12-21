@@ -33,6 +33,29 @@ RSpec.describe "op inject and op read --out-file", :integration do
     expect(File.read(out_file)).to eq("password: s3cret value\n")
   end
 
+  context "with an existing file on a terminal" do
+    let(:in_file) { File.join(env.root, "tpl") }
+    let(:prompt) { "#{out_file} already exists. Overwrite it? [y/N] " }
+
+    before do
+      File.write(in_file, template)
+      File.write(out_file, "old")
+    end
+
+    it "overwrites the file after the user agrees" do
+      _, status = env.run_on_terminal(TestEnv::BIN_OP, "inject", "-i", in_file, "-o", out_file,
+                                      replies: { prompt => "y\n" })
+      expect([File.read(out_file), status.exitstatus]).to eq(["password: s3cret value\n", 0])
+    end
+
+    it "keeps the file when the user declines" do
+      output, status = env.run_on_terminal(TestEnv::BIN_OP, "read", "op://vault/item/password", "-o", out_file,
+                                           replies: { prompt => "\n" })
+      expect([File.read(out_file), status.exitstatus]).to eq(["old", 1])
+      expect(output).to include("was not overwritten")
+    end
+  end
+
   it "writes no file when injection fails" do
     _, _, status = env.op("inject", "-o", out_file, stdin_data: "{{ op://vault/missing/x }}")
     expect(status.exitstatus).not_to eq(0)

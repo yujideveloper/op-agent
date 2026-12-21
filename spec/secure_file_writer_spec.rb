@@ -26,6 +26,21 @@ RSpec.describe OpAgent::SecureFileWriter do
     expect([File.read(path), leftovers]).to eq(["old", []])
   end
 
+  it "asks before overwriting and follows the answer" do
+    File.write(path, "old")
+    asked = []
+    expect { described_class.write(path, "new", confirm: ->(p) { (asked << p) && false }) }
+      .to raise_error(OpAgent::Error, /was not overwritten/)
+    expect(File.read(path)).to eq("old")
+    described_class.write(path, "new", confirm: ->(_) { true })
+    expect([File.read(path), asked]).to eq(["new", [path]])
+  end
+
+  it "refuses to overwrite when nobody can be asked" do
+    File.write(path, "old")
+    expect { described_class.write(path, "new", confirm: ->(_) {}) }.to raise_error(OpAgent::UsageError, /--force/)
+  end
+
   it "replaces an existing file with force and keeps its mode" do
     File.write(path, "old")
     File.chmod(0o640, path)

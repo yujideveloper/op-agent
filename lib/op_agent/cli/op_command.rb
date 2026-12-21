@@ -98,7 +98,8 @@ module OpAgent
         return @output.emit(frame) unless out_file && @output.success?(frame)
 
         @output.emit(frame, write_stdout: false)
-        SecureFileWriter.write(out_file, Protocol.decode_bytes(frame["stdout_b64"]), mode: mode, force: force)
+        SecureFileWriter.write(out_file, Protocol.decode_bytes(frame["stdout_b64"]),
+                               mode: mode, force: force, confirm: SecureFileWriter.method(:ask_overwrite))
         0
       end
 

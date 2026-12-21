@@ -87,6 +87,22 @@ class TestEnv
     [output, status]
   end
 
+  # Runs a command on a pseudo terminal and answers each prompt in order.
+  # Returns [terminal output, exit status].
+  def run_on_terminal(bin, *args, replies: {})
+    output = +""
+    status = nil
+    PTY.spawn(env, RbConfig.ruby, bin, *args) do |reader, writer, pid|
+      replies.each do |prompt, reply|
+        output << read_until(reader, prompt)
+        writer.write(reply)
+      end
+      output << read_rest(reader)
+      _, status = Process.wait2(pid)
+    end
+    [output, status]
+  end
+
   def cleanup
     agent("stop")
   ensure

@@ -8,18 +8,23 @@ module OpAgent
   #
   # The data goes to a private temporary file in the target directory,
   # which is then linked into place (new files) or renamed over the target
-  # (--force on an existing regular file). A new file gets +mode+; an
-  # existing file keeps its permissions, like the official CLI.
+  # (an existing regular file, with --force or after +confirm+ agreed). A
+  # new file gets +mode+; an existing file keeps its permissions, like the
+  # official CLI.
+  #
+  # +confirm+ is called with the path when the file exists and +force+ is
+  # not set. It returns true to overwrite, false to keep the file, or nil
+  # when nobody can be asked.
   module SecureFileWriter
     DEFAULT_MODE = 0o600
     LINK_UNSUPPORTED = [Errno::EPERM, Errno::EOPNOTSUPP, Errno::EXDEV, Errno::ENOSYS].freeze
 
     module_function
 
-    def write(path, data, mode: DEFAULT_MODE, force: false)
+    def write(path, data, mode: DEFAULT_MODE, force: false, confirm: nil)
       path = File.expand_path(path)
       existing = existing_stat(path)
-      raise UsageError, "#{path} already exists; pass --force to overwrite it" if existing && !force
+      confirm_overwrite!(path, confirm) if existing && !force
 
       temp = temp_path(path)
       write_temp(temp, data, existing ? existing.mode & 0o7777 : mode)
@@ -33,6 +38,17 @@ module OpAgent
       rescue Errno::ENOENT
         nil
       end
+    end
+
+    # The confirmation used by `op read` and `op inject`.
+    def ask_overwrite(path)
+      TerminalPrompt.confirm("op-agent: #{path} already exists. Overwrite it?")
+    end
+
+    def confirm_overwrite!(path, confirm)
+      answer = confirm&.call(path)
+      raise UsageError, "#{path} already exists; pass --force to overwrite it" if answer.nil?
+      raise Error, "#{path} was not overwritten" unless answer
     end
 
     def parse_mode(value)

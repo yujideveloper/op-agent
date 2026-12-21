@@ -137,10 +137,10 @@ Without a terminal (for example from an editor or an AI agent):
 
 | Command | Notes |
 | --- | --- |
-| `op read REF` | `-n`, and `-o FILE [--file-mode MODE] [-f]` written by the wrapper |
+| `op read REF` | `-n`, and `-o FILE [--file-mode MODE] [-f]` written by the wrapper, which asks before overwriting a file (without a terminal, pass `-f`) |
 | `op item get` / `op item list` | Read-only options: `--vault`, `--fields`, `--otp`, `--include-archive`, `--categories`, `--tags`, `--long` |
 | `op vault get` / `op vault list` | |
-| `op inject` | Template from `-i FILE` or stdin; output to stdout or `-o FILE` written by the wrapper |
+| `op inject` | Template from `-i FILE` or stdin; output to stdout or `-o FILE` written by the wrapper, as for `op read` |
 | `op run --no-masking [--env-file FILE]... -- CMD` | See below |
 | `op signin` / `op signout` | Same as `op-agent unlock` / `op-agent lock` |
 | `op --version` | Wrapper and official CLI versions |
