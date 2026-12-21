@@ -29,14 +29,21 @@ op (client) ──Unix socket──> op-agent (daemon) ──> official op / op.
 
 ## Installation
 
+op-agent uses only the Ruby standard library, so cloning the repository is all it takes:
+
 ```sh
-git clone https://github.com/yujideveloper/op-agent.git
-mkdir -p ~/.local/bin
-ln -s "$PWD/op-agent/bin/op" ~/.local/bin/op
-ln -s "$PWD/op-agent/bin/op-agent" ~/.local/bin/op-agent
+git clone https://github.com/yujideveloper/op-agent.git ~/.local/share/op-agent
 ```
 
-Put `~/.local/bin` before the directory of the official CLI in `PATH`, and configure the official CLI's absolute path as shown below. The wrapper never looks up `op` on `PATH`, so it cannot call itself.
+The wrapper must be found on `PATH` before the official CLI, so that every `op` command, from your shell, scripts and tools, goes through the agent. For example, add the repository's `bin` directory, which holds only `op` and `op-agent`, to the front of `PATH` in your login profile:
+
+```sh
+export PATH="$HOME/.local/share/op-agent/bin:$PATH"
+```
+
+Check in a new shell that `type -a op` lists the wrapper first. A directory such as `~/.local/bin` is not always searched before the official CLI: on some systems, including WSL distributions that put the inherited `PATH` first, `/usr/bin` comes earlier.
+
+The official CLI itself is not looked up on `PATH`: its absolute path is the `executable` setting (see [Configuration](#configuration); `op-agent init` finds it for you). So the wrapper cannot call itself.
 
 ## Configuration
 
