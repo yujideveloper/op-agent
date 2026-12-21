@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "fileutils"
-require "json"
 require "yaml"
 
 module OpAgent
@@ -16,8 +15,6 @@ module OpAgent
       Options = Struct.new(:backend, :executable, :account, :force)
 
       EXECUTABLE_NAMES = { "linux" => "op", "windows" => "op.exe" }.freeze
-      ACCOUNT_LIST_TIMEOUT = 30
-      ACCOUNT_KEYS = %w[shorthand url email account_uuid user_uuid].freeze
 
       def initialize(stdout:, path: Config.default_path, env: ENV, runner: ProcessRunner.new(max_output: 1024 * 1024))
         @stdout = stdout
@@ -95,8 +92,8 @@ module OpAgent
       end
 
       def find_account(executable, wanted)
-        accounts = list_accounts(executable)
-        matches = wanted ? accounts.select { |a| ACCOUNT_KEYS.any? { |k| a[k] == wanted } } : accounts
+        accounts = AccountList.fetch(@runner, executable, env: Backends.minimal_env(@env))
+        matches = wanted ? AccountList.matching(accounts, wanted) : accounts
         raise ConfigError, "account #{wanted} is not in `op account list`" if matches.empty? && wanted
         raise ConfigError, "no account is set up; run `#{executable} account add` first" if matches.empty?
 
@@ -109,21 +106,6 @@ module OpAgent
         return account if account["user_uuid"].is_a?(String) && account["user_uuid"].match?(/\A[A-Za-z0-9]+\z/)
 
         raise ConfigError, "`op account list` did not report a user ID for the account"
-      end
-
-      def list_accounts(executable)
-        result = @runner.run([executable, "account", "list", "--format=json"],
-                             env: Backends.minimal_env(@env), timeout: ACCOUNT_LIST_TIMEOUT)
-        raise ConfigError, "`#{executable} account list` failed: #{result.stderr.strip}" unless result.success?
-
-        accounts = JSON.parse(result.stdout)
-        return accounts if accounts.is_a?(Array) && accounts.all?(Hash)
-
-        raise ConfigError, "unexpected output from `op account list`"
-      rescue JSON::ParserError
-        raise ConfigError, "unexpected output from `op account list`"
-      rescue ProcessRunner::SpawnError, ProcessRunner::TimedOut, ProcessRunner::OutputTooLarge => e
-        raise ConfigError, "`#{executable} account list` failed: #{e.message}"
       end
 
       def write(data, force)

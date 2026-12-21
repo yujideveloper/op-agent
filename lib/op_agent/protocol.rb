@@ -16,7 +16,7 @@ module OpAgent
     HEADER_SIZE = 4
     ID_PATTERN = /\A[A-Za-z0-9-]{1,64}\z/
 
-    REQUEST_TYPES = %w[execute resolve status unlock lock stop auth_result].freeze
+    REQUEST_TYPES = %w[execute resolve check_account status unlock lock stop auth_result].freeze
     RESPONSE_TYPES = %w[result resolved status_result ok error auth_required].freeze
     TYPES = (REQUEST_TYPES + RESPONSE_TYPES).freeze
 

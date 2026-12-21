@@ -154,7 +154,11 @@ Without a terminal (for example from an editor or an AI agent):
 | `op signin` / `op signout` | Same as `op-agent unlock` / `op-agent lock` |
 | `op --version` | The official CLI's version; `op-agent version` shows op-agent's |
 
-`--format`, `--iso-timestamps` and `--no-color` are accepted by `read`, `item` and `vault`. Everything else, including `--account`, `--session`, `--config`, `--cache` and `--debug`, is refused. Use the official CLI directly for account setup and other commands.
+`--format`, `--iso-timestamps` and `--no-color` are accepted by `read`, `item` and `vault`.
+
+`--account` is accepted by every command, before `--` for `op run`, when it names the account op-agent serves: the `account` in the configuration or, without one, the only account set up. Any shorthand, sign-in address, email or ID of that account matches; a name other than the configured one is looked up with `op account list`, which needs no sign-in. Another account is refused, as op-agent always runs the official CLI with its own. An empty value is ignored, as in the official CLI.
+
+Everything else, including `--session`, `--config`, `--cache` and `--debug`, is refused. Use the official CLI directly for account setup and other commands.
 
 ### `op run`
 

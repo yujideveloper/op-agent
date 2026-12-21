@@ -43,6 +43,10 @@ module OpAgent
       request({ "type" => "unlock" })
     end
 
+    def check_account(name)
+      request({ "type" => "check_account", "account" => name })
+    end
+
     # Returns the final frame (result, resolved, ok or error).
     def request(message, timeout: default_timeout)
       socket = @lifecycle.connect_or_start

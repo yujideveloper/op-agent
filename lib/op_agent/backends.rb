@@ -36,6 +36,20 @@ module OpAgent
 
     # Shared process handling for both backends.
     module Common
+      # Whether +name+ identifies the account this agent serves: the one in
+      # the configuration or, without one, the only account set up. A name
+      # other than the configured one is looked up in `op account list`, so
+      # that a shorthand, sign-in address, email or ID of the same account
+      # all match. Raises ConfigError when the list cannot be read, or
+      # ProcessRunner::Aborted when the agent locks or stops meanwhile.
+      def serves_account?(name)
+        return true if name == @config.account
+
+        accounts = AccountList.fetch(@runner, @config.executable, env: base_env)
+        served = @config.account ? AccountList.matching(accounts, @config.account) : accounts
+        served.size == 1 && AccountList.matching(accounts, name) == served
+      end
+
       private
 
       def run_cli(args, context:, env: base_env, stdin: nil, timeout: @config.command_timeout)

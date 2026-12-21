@@ -17,12 +17,18 @@ _op_agent_files() {
 }
 
 _op_agent_op() {
-  local cur prev cmd opts i
+  local cur prev cmd opts i c
   COMPREPLY=()
   _op_agent_words
 
-  if [[ ${COMP_WORDS[1]} == run ]]; then
-    for ((i = 2; i < COMP_CWORD; i++)); do
+  # The command follows any --account VALUE (or --account=VALUE) before it.
+  c=1
+  while ((c < COMP_CWORD)) && [[ ${COMP_WORDS[c]} == --account ]]; do
+    if [[ ${COMP_WORDS[c + 1]} == = ]]; then ((c += 3)); else ((c += 2)); fi
+  done
+
+  if [[ ${COMP_WORDS[c]} == run ]]; then
+    for ((i = c + 1; i < COMP_CWORD; i++)); do
       if [[ ${COMP_WORDS[i]} == -- ]]; then
         if ((i == COMP_CWORD - 1)); then
           COMPREPLY=($(compgen -c -- "$cur"))
@@ -40,18 +46,18 @@ _op_agent_op() {
     @@VALUE_OPTIONS@@) return ;;
   esac
 
-  if ((COMP_CWORD == 1)); then
+  if ((COMP_CWORD <= c)); then
     COMPREPLY=($(compgen -W "@@OP_COMMANDS@@" -- "$cur"))
     return
   fi
 
-  cmd="${COMP_WORDS[1]}"
+  cmd="${COMP_WORDS[c]}"
   if [[ $cmd == item || $cmd == vault ]]; then
-    if ((COMP_CWORD == 2)); then
+    if ((COMP_CWORD == c + 1)); then
       COMPREPLY=($(compgen -W "get list ls" -- "$cur"))
       return
     fi
-    cmd="$cmd ${COMP_WORDS[2]/#ls/list}"
+    cmd="$cmd ${COMP_WORDS[c + 1]/#ls/list}"
   fi
 
   opts=""

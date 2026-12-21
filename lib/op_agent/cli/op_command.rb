@@ -24,6 +24,7 @@ module OpAgent
           op --version  the official CLI's version (`op-agent version` shows op-agent's)
 
         Global options accepted by read, item and vault: --format, --iso-timestamps, --no-color.
+        --account is accepted by every command when it names the account op-agent serves.
         Use the official CLI directly for account setup and other commands.
       TEXT
 
@@ -37,6 +38,14 @@ module OpAgent
 
       def call(argv)
         return help if argv.empty? || argv.first == "help" || argv.intersect?(%w[-h --help])
+
+        # --account is a global option: it may come before the command too.
+        account, argv = extract_account(argv)
+        return help if argv.empty? || argv.first == "help"
+
+        status = check_account(account) if account
+        return status if status
+
         return version if [["--version"], ["-v"]].include?(argv)
 
         dispatch(argv)
@@ -63,6 +72,40 @@ module OpAgent
         when "signout" then signout(rest)
         else raise UsageError, "unsupported command: #{command} (see `op --help`)"
         end
+      end
+
+      # Takes --account out of the options, which end at `--` for op run.
+      # The agent always runs the official CLI with its own account, so the
+      # option is only checked against it, never passed on.
+      def extract_account(args)
+        accounts = []
+        rest = []
+        queue = args.dup
+        until queue.empty?
+          arg = queue.shift
+          if arg == "--"
+            rest.push(arg, *queue)
+            break
+          end
+
+          name, inline = arg.split("=", 2)
+          if name == "--account"
+            accounts << (inline || queue.shift || raise(UsageError, "--account requires a value"))
+          else
+            rest << arg
+          end
+        end
+        # An empty value means no account, as in the official CLI.
+        accounts.reject!(&:empty?)
+        raise UsageError, "--account was given different values" if accounts.uniq.size > 1
+
+        [accounts.first, rest]
+      end
+
+      # Returns an exit status when the agent does not serve +account+.
+      def check_account(account)
+        frame = client.check_account(account)
+        @output.emit(frame) unless frame["type"] == "ok"
       end
 
       def execute(name, args)

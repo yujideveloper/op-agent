@@ -19,7 +19,7 @@ module OpAgent
       "run" => %w[--no-masking --env-file]
     }.freeze
 
-    OP_COMMANDS = %w[read item vault inject run signin signout --version --help].freeze
+    OP_COMMANDS = %w[read item vault inject run signin signout --account --version --help].freeze
     AGENT_COMMANDS = %w[start serve status unlock lock stop restart version help init completion].freeze
     INIT_OPTIONS = %w[--backend --executable --account --force].freeze
     FILE_OPTIONS = %w[-o --out-file -i --in-file --env-file --executable].freeze
@@ -34,14 +34,16 @@ module OpAgent
     end
 
     # inject and run parse their own options and refuse the global flags,
-    # so they take only the wrapper's options.
+    # so they take only the wrapper's options. Every command takes
+    # --account, which the wrapper checks itself.
     def op_options
       options = (CommandPolicy.names - %w[version inject]).to_h do |name|
         spec = CommandPolicy::SPECS.fetch(name)
         [name, spec.flags.keys + spec.aliases.keys + CommandPolicy::GLOBAL_FLAGS.keys]
       end
       WRAPPER_OPTIONS.each { |name, flags| options[name] = options.fetch(name, []) + flags }
-      options
+      %w[signin signout].each { |name| options[name] = [] }
+      options.transform_values { |flags| flags + %w[--account] }
     end
 
     def bash

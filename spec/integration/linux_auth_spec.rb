@@ -128,7 +128,7 @@ RSpec.describe "Linux sign-in", :integration do
 
   it "refuses unsupported commands and options" do
     expect(env.op("item", "delete", "x")[1]).to include("unsupported command: item delete")
-    _, stderr, = env.op("read", reference, "--account", "other")
+    _, stderr, = env.op("read", reference, "--session", "token")
     expect(stderr).to include("UNSUPPORTED")
     expect(env.read_fake("calls")).to eq("")
   end

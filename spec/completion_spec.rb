@@ -28,7 +28,7 @@ RSpec.describe OpAgent::Completion do
 
   it "completes the wrapper's commands and subcommands" do
     expect(complete("_op_agent_op", "op", "")).to match_array(%w[read item vault inject run signin signout
-                                                                 --version --help])
+                                                                 --account --version --help])
     expect(complete("_op_agent_op", "op", "vault", "")).to eq(%w[get list ls])
     expect(complete("_op_agent_op", "op", "item", "ls", "--v")).to eq(%w[--vault])
   end
@@ -36,8 +36,16 @@ RSpec.describe OpAgent::Completion do
   it "offers only the options each command accepts" do
     expect(complete("_op_agent_op", "op", "item", "get", "--")).to include("--vault", "--otp", "--format")
     expect(complete("_op_agent_op", "op", "inject", "--")).to match_array(%w[--in-file --out-file --file-mode
-                                                                             --force])
-    expect(complete("_op_agent_op", "op", "run", "")).to match_array(%w[--no-masking --env-file --])
+                                                                             --force --account])
+    expect(complete("_op_agent_op", "op", "run", "")).to match_array(%w[--no-masking --env-file --account --])
+    expect(complete("_op_agent_op", "op", "signin", "--")).to eq(%w[--account])
+  end
+
+  it "skips --account before the command" do
+    expect(complete("_op_agent_op", "op", "--account", "me", "va")).to eq(%w[vault])
+    expect(complete("_op_agent_op", "op", "--account", "=", "me", "vault", "")).to eq(%w[get list ls])
+    expect(complete("_op_agent_op", "op", "--account", "me", "item", "ls", "--v")).to eq(%w[--vault])
+    expect(complete("_op_agent_op", "op", "--account", "me", "run", "--no-masking", "--", "bas")).to include("bash")
   end
 
   it "completes values, including after =" do

@@ -29,6 +29,7 @@ module OpAgent
       @challenge = nil
       @stopping = false
       @handlers = []
+      @account_matcher = AccountMatcher.new(config: config, backend: backend)
       @wakeup_r, @wakeup_w = IO.pipe
     end
 
@@ -110,6 +111,7 @@ module OpAgent
       when "status" then reply(socket, request, status_frame)
       when "execute" then handle_execute(socket, request)
       when "resolve" then handle_resolve(socket, request)
+      when "check_account" then handle_check_account(socket, request)
       when "unlock" then handle_unlock(socket, request)
       when "lock" then handle_lock(socket, request)
       when "stop" then handle_stop(socket, request)
@@ -156,6 +158,11 @@ module OpAgent
         end
         respond_unless_cancelled(socket, request, context, { "type" => "resolved", "values_b64" => values })
       end
+    end
+
+    def handle_check_account(socket, request)
+      @account_matcher.verify!(request["account"])
+      reply(socket, request, { "type" => "ok", "warnings" => [] })
     end
 
     def handle_unlock(socket, request)
