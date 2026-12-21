@@ -153,6 +153,8 @@ class TestEnv
       buffer << reader.readpartial(4096)
     end
     buffer
+  rescue EOFError, Errno::EIO
+    raise "terminal closed while waiting for #{marker.inspect}; got #{buffer.inspect}"
   end
 
   def read_rest(reader)
