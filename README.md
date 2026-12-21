@@ -202,6 +202,20 @@ bundle exec rubocop
 
 Integration tests run the real `bin/op` and `bin/op-agent` against `spec/support/fake_op.rb`, including sign-in on a pseudo terminal.
 
+### Native binaries (experimental)
+
+[Spinel](https://github.com/matz/spinel) can compile `op` and `op-agent` into native binaries that need no Ruby. Keep the two side by side: `op` starts the `op-agent` next to it.
+
+```sh
+SPINEL=/path/to/spinel script/build-spinel           # writes tmp/spinel/op and tmp/spinel/op-agent
+OP_AGENT_TEST_BIN_DIR=$PWD/tmp/spinel bundle exec rspec spec/integration
+```
+
+Known differences from running on CRuby:
+
+- Ctrl-C prints `Interrupt (Interrupt)` instead of a backtrace. The exit status is the same.
+- Writing to a pipe whose reader has gone does not fail: the output is dropped and the command exits as if it succeeded, where CRuby reports `Broken pipe` and exits with 1.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

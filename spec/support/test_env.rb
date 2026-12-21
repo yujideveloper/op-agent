@@ -12,14 +12,23 @@ require "yaml"
 # and a private runtime directory under a temporary directory.
 class TestEnv
   ROOT = File.expand_path("../..", __dir__)
-  BIN_OP = File.join(ROOT, "bin", "op")
-  BIN_AGENT = File.join(ROOT, "bin", "op-agent")
+  # OP_AGENT_TEST_BIN_DIR runs the specs against the binaries that
+  # script/build-spinel compiled into that directory.
+  COMPILED_BIN_DIR = ENV.fetch("OP_AGENT_TEST_BIN_DIR", nil)
+  BIN_DIR = COMPILED_BIN_DIR || File.join(ROOT, "bin")
+  BIN_OP = File.join(BIN_DIR, "op")
+  BIN_AGENT = File.join(BIN_DIR, "op-agent")
   FAKE_OP = File.join(ROOT, "spec", "support", "fake_op.rb")
   SETSID = "/usr/bin/setsid"
   PASSWORD = "correct horse battery staple"
   SESSION_ENV = "OP_SESSION_testaccount"
 
   attr_reader :root, :fake_dir, :config_path, :runtime_dir, :executable
+
+  # The command line that runs one of the binaries.
+  def self.command(bin)
+    COMPILED_BIN_DIR ? [bin] : [RbConfig.ruby, bin]
+  end
 
   def initialize(backend: "linux", **overrides)
     @root = Dir.mktmpdir("opa")
@@ -58,7 +67,7 @@ class TestEnv
   # Runs a command without a controlling terminal, as a script or an AI
   # agent would.
   def run(bin, *, stdin_data: "", extra_env: {}, chdir: root)
-    stdout, stderr, status = Open3.capture3(env.merge(extra_env), SETSID, "--wait", RbConfig.ruby, bin, *,
+    stdout, stderr, status = Open3.capture3(env.merge(extra_env), SETSID, "--wait", *TestEnv.command(bin), *,
                                             stdin_data: stdin_data, chdir: chdir, binmode: true)
     [stdout, stderr, status]
   end
@@ -76,7 +85,7 @@ class TestEnv
   def op_on_terminal(*args, password: PASSWORD, bin: BIN_OP, answer: true)
     output = +""
     status = nil
-    PTY.spawn(env, RbConfig.ruby, bin, *args) do |reader, writer, pid|
+    PTY.spawn(env, *TestEnv.command(bin), *args) do |reader, writer, pid|
       if answer
         output << read_until(reader, "Enter the password: ")
         writer.write("#{password}\n")
@@ -92,7 +101,7 @@ class TestEnv
   def run_on_terminal(bin, *args, replies: {})
     output = +""
     status = nil
-    PTY.spawn(env, RbConfig.ruby, bin, *args) do |reader, writer, pid|
+    PTY.spawn(env, *TestEnv.command(bin), *args) do |reader, writer, pid|
       replies.each do |prompt, reply|
         output << read_until(reader, prompt)
         writer.write(reply)

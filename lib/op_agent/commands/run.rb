@@ -18,7 +18,11 @@ module OpAgent
       CREDENTIAL_ENV = /\AOP_(?:SESSION(?:_.*)?|SERVICE_ACCOUNT_TOKEN|CONNECT_TOKEN|CONNECT_HOST)\z/m
       REFERENCE_PREFIX = "op://"
 
-      def initialize(client:, output:, env: ENV.to_h, exec: Process.method(:exec), stdout: $stdout, stderr: $stderr)
+      # A lambda rather than Process.method(:exec), which Spinel cannot
+      # compile.
+      EXEC = ->(*args, **options) { Process.exec(*args, **options) }
+
+      def initialize(client:, output:, env: ENV.to_h, exec: EXEC, stdout: $stdout, stderr: $stderr)
         @client = client
         @output = output
         @env = env

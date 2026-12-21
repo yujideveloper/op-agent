@@ -7,6 +7,7 @@ end
 
 require_relative "op_agent/version"
 require_relative "op_agent/errors"
+require_relative "op_agent/native"
 require_relative "op_agent/secure_fs"
 require_relative "op_agent/log"
 require_relative "op_agent/config"

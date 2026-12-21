@@ -79,13 +79,14 @@ RSpec.describe "op run", :integration do
         _, _, status = env.op("run", "--", "sh", "-c", "kill -#{signal} $$")
         expect(status.termsig).to eq(Signal.list.fetch(signal))
       end
+      # CRuby reserves SEGV and exits with 128 plus the signal instead.
       _, stderr, status = env.op("run", "--", "sh", "-c", "kill -SEGV $$")
-      expect([status.exitstatus, stderr]).to eq([128 + Signal.list.fetch("SEGV"), ""])
+      expect([status.termsig || (status.exitstatus - 128), stderr]).to eq([Signal.list.fetch("SEGV"), ""])
     end
 
     it "ends the command when the output's reader has gone" do
       reader, writer = IO.pipe
-      pid = Process.spawn(env.env, RbConfig.ruby, TestEnv::BIN_OP, "run", "--", "yes", out: writer, err: File::NULL)
+      pid = Process.spawn(env.env, *TestEnv.command(TestEnv::BIN_OP), "run", "--", "yes", out: writer, err: File::NULL)
       writer.close
       expect(reader.gets).to eq("y\n")
       reader.close
@@ -103,7 +104,7 @@ RSpec.describe "op run", :integration do
       it "passes TERM and, outside a terminal's foreground, INT on to the command" do
         %w[TERM INT].each do |signal|
           FileUtils.rm_f(out)
-          Open3.popen2(env.env, TestEnv::SETSID, RbConfig.ruby, TestEnv::BIN_OP, "run", "--",
+          Open3.popen2(env.env, TestEnv::SETSID, *TestEnv.command(TestEnv::BIN_OP), "run", "--",
                        RbConfig.ruby, "-e", code(signal)) do |_, o, thread|
             expect(o.gets).to eq("ready\n")
             Process.kill(signal, thread.pid)
@@ -113,7 +114,8 @@ RSpec.describe "op run", :integration do
       end
 
       it "does not pass INT on in a terminal's foreground, where the command gets it itself" do
-        PTY.spawn(env.env, RbConfig.ruby, TestEnv::BIN_OP, "run", "--", RbConfig.ruby, "-e", code("INT")) do |r, _, pid|
+        op = TestEnv.command(TestEnv::BIN_OP)
+        PTY.spawn(env.env, *op, "run", "--", RbConfig.ruby, "-e", code("INT")) do |r, _, pid|
           r.gets
           Process.kill("INT", pid)
           _, status = Process.wait2(pid)

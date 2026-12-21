@@ -68,7 +68,7 @@ RSpec.describe "Linux sign-in", :integration do
 
   it "cancels sign-in on Ctrl-C" do
     output = +""
-    PTY.spawn(env.env, RbConfig.ruby, TestEnv::BIN_OP, "read", reference) do |reader, writer, pid|
+    PTY.spawn(env.env, *TestEnv.command(TestEnv::BIN_OP), "read", reference) do |reader, writer, pid|
       output << env.send(:read_until, reader, "Enter the password: ")
       writer.write("\x03")
       output << env.send(:read_rest, reader)

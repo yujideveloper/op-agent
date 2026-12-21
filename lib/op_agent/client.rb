@@ -82,7 +82,7 @@ module OpAgent
     # Runs the official sign-in with the terminal for the prompt and the
     # agent's pipe as stdout, then reports how it ended.
     def sign_in(socket, frame, tty)
-      token_writer = socket.recv_io
+      token_writer = Native.recv_io(socket)
       raise ProtocolError, "sign-in requested without a terminal" unless tty
 
       tty.write("op-agent: sign in to 1Password account #{frame["account"]}\n")
