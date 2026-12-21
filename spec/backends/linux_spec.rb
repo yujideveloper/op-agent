@@ -82,6 +82,14 @@ RSpec.describe OpAgent::Backends::Linux do
       .to eq(["not found\n", described_class::UNKNOWN_FAILURE_HINT, true])
   end
 
+  it "warns instead of raising when signout cannot run" do
+    allow(context).to receive(:request_token).and_return("token")
+    backend.ensure_authorized(context: context)
+    allow(runner).to receive(:run).and_raise(OpAgent::ProcessRunner::TimedOut, "timed out after 10s")
+    expect(backend.lock)
+      .to contain_exactly("official signout failed (timed out after 10s); the session expires on its own")
+  end
+
   it "signs out and discards the token on lock, even if signout fails" do
     allow(context).to receive(:request_token).and_return("token")
     backend.ensure_authorized(context: context)

@@ -12,6 +12,9 @@ module OpAgent
       def success? = exit_code&.zero? || false
     end
 
+    # The base of the errors a run raises.
+    class Error < OpAgent::Error; end
+
     # Raised when a run was cancelled by #abort_all or a cancellation check.
     class Aborted < Error; end
 
