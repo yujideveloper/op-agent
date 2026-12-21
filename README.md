@@ -126,7 +126,7 @@ It replaces the official CLI's completion for `op`. Vault and item names are not
 ```sh
 op read 'op://Private/example/password'      # starts the agent and signs in if needed
 op item get example --format json            # from any other terminal: no prompt
-op run --no-masking --env-file=.env -- bin/rails server
+op run --env-file=.env -- bin/rails server
 
 op-agent status    # running? locked?
 op-agent unlock    # sign in now / clear an explicit lock
@@ -150,7 +150,7 @@ Without a terminal (for example from an editor or an AI agent):
 | `op item get` / `op item list` (`ls`) | Read-only options: `--vault`, `--fields`, `--otp`, `--include-archive`, `--categories`, `--tags`, `--long` |
 | `op vault get` / `op vault list` (`ls`) | |
 | `op inject` | Template from `-i FILE` or stdin; output to stdout or `-o FILE` written by the wrapper, as for `op read` |
-| `op run --no-masking [--env-file FILE]... -- CMD` | See below |
+| `op run [--no-masking] [--env-file FILE]... -- CMD` | See below |
 | `op signin` / `op signout` | Same as `op-agent unlock` / `op-agent lock` |
 | `op --version` | The official CLI's version; `op-agent version` shows op-agent's |
 
@@ -162,9 +162,10 @@ Everything else, including `--session`, `--config`, `--cache` and `--debug`, is 
 
 ### `op run`
 
-- Output masking is not implemented, so `--no-masking` is required.
-- Values that are exactly a secret reference (`op://...`) are resolved, from the environment and from env files. Env files override the environment and later files override earlier ones. A reference inside a longer value is an error.
-- Env files support `KEY=value`, `KEY='literal'`, `KEY="text"`, blank lines and `#` comments. Expansion, escapes, `export`, inline comments and multi-line values are rejected rather than guessed.
+- Output is masked as in the official CLI: the command's stdout and stderr are pipes, and resolved values are written as `<concealed by 1Password>`. Its stdin is left as it is. INT, QUIT, TERM and HUP are passed on to the command, except INT and QUIT while `op` is in the foreground of a terminal: Ctrl-C reaches the command directly there, and passing it on as well, as the official CLI does, would deliver it twice. If the reader of the output goes away, the command gets a broken pipe as it would without `op`.
+- With `--no-masking`, the command replaces `op` and keeps the terminal and signals.
+- Values that are exactly a secret reference (`op://...`) are resolved, from the environment and from env files. Env files override the environment and later files override earlier ones, as in the official CLI 2.43. A reference inside a longer value is an error.
+- Env files are read as the official CLI 2.43 reads them, without sourcing them: `export`, `#` comments (also after a value), single quotes (`\'` and `\\` are escapes), double quotes (`\n`, `\"`, `\\` and `\$`), quoted values over several lines, and `$NAME`, `${NAME}` and `${NAME:-default}` in unquoted and double-quoted values. Names are looked up among the earlier keys of the same file, then in the environment. Other forms of `${...}` are errors.
 - The command starts only after every reference is resolved. `OP_SESSION*`, `OP_SERVICE_ACCOUNT_TOKEN`, `OP_CONNECT_TOKEN` and `OP_CONNECT_HOST` are never passed to it.
 
 ## Lock and lifecycle

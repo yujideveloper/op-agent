@@ -2,33 +2,39 @@
 
 module OpAgent
   module Commands
-    # `op run --no-masking [--env-file FILE]... -- COMMAND [ARGS...]`
+    # `op run [--no-masking] [--env-file FILE]... -- COMMAND [ARGS...]`
     #
     # References are resolved through the agent and the command is started
-    # here, by replacing this process, so it keeps the caller's working
-    # directory, environment, terminal and signals. The command is started
-    # only after every reference has been resolved.
+    # here, so it keeps the caller's working directory, environment and
+    # terminal. The command is started only after every reference has been
+    # resolved.
     #
-    # Output masking of the official `op run` is not implemented, which is
-    # why --no-masking must be given explicitly.
+    # As in the official `op run`, the command's stdout and stderr are pipes
+    # whose output is written here with the secret values replaced; stdin
+    # stays as it is. With --no-masking the command replaces this process
+    # and gets the terminal and signals directly.
     class Run
       # CLI credentials are never passed to the command.
       CREDENTIAL_ENV = /\AOP_(?:SESSION(?:_.*)?|SERVICE_ACCOUNT_TOKEN|CONNECT_TOKEN|CONNECT_HOST)\z/m
       REFERENCE_PREFIX = "op://"
 
-      def initialize(client:, output:, env: ENV.to_h, exec: Process.method(:exec))
+      def initialize(client:, output:, env: ENV.to_h, exec: Process.method(:exec), stdout: $stdout, stderr: $stderr)
         @client = client
         @output = output
         @env = env
         @exec = exec
+        @stdout = stdout
+        @stderr = stderr
       end
 
       def call(args)
-        env_files, command = parse(args)
+        env_files, command, masking = parse(args)
         environment = build_environment(env_files)
         references = environment.select { |_, value| value.start_with?(REFERENCE_PREFIX) }
         resolve!(environment, references) unless references.empty?
-        start(environment, command)
+        return start(environment, command) unless masking
+
+        run_masked(environment, command, environment.values_at(*references.keys))
       end
 
       private
@@ -51,17 +57,18 @@ module OpAgent
           else raise UsageError, "unsupported option for run: #{arg}"
           end
         end
-        raise UsageError, "output masking is not supported; pass --no-masking to run without it" unless no_masking
-
-        [env_files, command]
+        [env_files, command, !no_masking]
       end
 
       # The process environment comes first, env files override it, and a
-      # later file overrides an earlier one.
+      # later file overrides an earlier one, as in the official CLI 2.43.
+      # Expansion in an env file sees the process environment, without CLI
+      # credentials, and the keys of that file only.
       def build_environment(env_files)
-        environment = @env.reject { |key, _| key.match?(CREDENTIAL_ENV) }
+        process_env = @env.reject { |key, _| key.match?(CREDENTIAL_ENV) }
+        environment = process_env.dup
         env_files.each do |path|
-          EnvFile.load(path).each do |key, value|
+          EnvFile.load(path, env: process_env).each do |key, value|
             raise UsageError, "#{path}: #{key} cannot be set by op run" if key.match?(CREDENTIAL_ENV)
 
             environment[key] = value
@@ -99,6 +106,12 @@ module OpAgent
 
       def start(environment, command)
         @exec.call(environment, [command[0], command[0]], *command[1..], unsetenv_others: true)
+      rescue SystemCallError => e
+        raise CommandNotStarted, "cannot run #{command[0]}: #{e.message}"
+      end
+
+      def run_masked(environment, command, secrets)
+        MaskedProcess.new(stdout: @stdout, stderr: @stderr).run(environment, command, secrets)
       rescue SystemCallError => e
         raise CommandNotStarted, "cannot run #{command[0]}: #{e.message}"
       end

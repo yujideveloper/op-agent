@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "timeout"
+
 RSpec.describe "op run", :integration do
   let(:env) { TestEnv.new }
   let(:env_file) { File.join(env.root, ".env") }
@@ -60,9 +62,65 @@ RSpec.describe "op run", :integration do
     expect([status.exitstatus, stderr]).to match([1, /cannot run op-agent-missing-command/])
   end
 
-  it "requires --no-masking" do
-    stdout, stderr, status = op_run(keys: [])
-    expect([stdout, status.exitstatus, stderr]).to match(["", 1, /--no-masking/])
+  describe "masking" do
+    let(:script) { 'puts "out " + ENV["A"]; warn "err " + ENV["A"]; print $stdin.read; exit 3' }
+
+    it "replaces secret values on stdout and stderr and keeps the exit status and stdin" do
+      stdout, stderr, status = env.op("run", "--", RbConfig.ruby, "-e", script,
+                                      stdin_data: "in s3cret value\n",
+                                      extra_env: { "A" => "op://vault/item/password" })
+      concealed = "<concealed by 1Password>"
+      expect([stdout, stderr, status.exitstatus]).to eq(["out #{concealed}\nin #{concealed}\n",
+                                                         "err #{concealed}\n", 3])
+    end
+
+    it "ends by the signal that ended the command, also one Ruby cannot trap" do
+      %w[TERM KILL].each do |signal|
+        _, _, status = env.op("run", "--", "sh", "-c", "kill -#{signal} $$")
+        expect(status.termsig).to eq(Signal.list.fetch(signal))
+      end
+      _, stderr, status = env.op("run", "--", "sh", "-c", "kill -SEGV $$")
+      expect([status.exitstatus, stderr]).to eq([128 + Signal.list.fetch("SEGV"), ""])
+    end
+
+    it "ends the command when the output's reader has gone" do
+      reader, writer = IO.pipe
+      pid = Process.spawn(env.env, RbConfig.ruby, TestEnv::BIN_OP, "run", "--", "yes", out: writer, err: File::NULL)
+      writer.close
+      expect(reader.gets).to eq("y\n")
+      reader.close
+      _, status = Timeout.timeout(10) { Process.wait2(pid) }
+      expect(status.termsig).to eq(Signal.list.fetch("PIPE"))
+    end
+
+    context "with a signal sent to op only" do
+      let(:out) { File.join(env.root, "signal") }
+
+      def code(signal)
+        "trap('#{signal}') { File.write(#{out.inspect}, 'got'); exit 5 }; puts 'ready'; $stdout.flush; sleep 2; exit 3"
+      end
+
+      it "passes TERM and, outside a terminal's foreground, INT on to the command" do
+        %w[TERM INT].each do |signal|
+          FileUtils.rm_f(out)
+          Open3.popen2(env.env, TestEnv::SETSID, RbConfig.ruby, TestEnv::BIN_OP, "run", "--",
+                       RbConfig.ruby, "-e", code(signal)) do |_, o, thread|
+            expect(o.gets).to eq("ready\n")
+            Process.kill(signal, thread.pid)
+            expect([thread.value.exitstatus, File.read(out)]).to eq([5, "got"])
+          end
+        end
+      end
+
+      it "does not pass INT on in a terminal's foreground, where the command gets it itself" do
+        PTY.spawn(env.env, RbConfig.ruby, TestEnv::BIN_OP, "run", "--", RbConfig.ruby, "-e", code("INT")) do |r, _, pid|
+          r.gets
+          Process.kill("INT", pid)
+          _, status = Process.wait2(pid)
+          expect([status.exitstatus, File.exist?(out)]).to eq([3, false])
+        end
+      end
+    end
   end
 
   it "rejects references embedded in longer values" do

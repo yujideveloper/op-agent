@@ -18,7 +18,7 @@ module OpAgent
           op vault get VAULT [--format FORMAT]
           op vault list|ls [--format FORMAT]
           op inject [-i FILE] [-o FILE [--file-mode MODE] [-f]]
-          op run --no-masking [--env-file FILE]... -- COMMAND [ARGS...]
+          op run [--no-masking] [--env-file FILE]... -- COMMAND [ARGS...]
           op signin     same as `op-agent unlock`
           op signout    same as `op-agent lock` (stays locked across restarts)
           op --version  the official CLI's version (`op-agent version` shows op-agent's)
@@ -67,7 +67,8 @@ module OpAgent
           execute("#{command} #{SUBCOMMAND_ALIASES.fetch(rest.first, rest.first)}", rest.drop(1))
         when "inject" then Commands::Inject.new(client: client, output: @output, stdin: @stdin,
                                                 max_input: (config.max_frame_size * 3 / 4) - 4096).call(rest)
-        when "run" then Commands::Run.new(client: client, output: @output, env: @env).call(rest)
+        when "run"
+          Commands::Run.new(client: client, output: @output, env: @env, stdout: @stdout, stderr: @stderr).call(rest)
         when "signin" then signin(rest)
         when "signout" then signout(rest)
         else raise UsageError, "unsupported command: #{command} (see `op --help`)"
