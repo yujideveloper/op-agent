@@ -211,6 +211,17 @@ SPINEL=/path/to/spinel script/build-spinel           # writes tmp/spinel/op and 
 OP_AGENT_TEST_BIN_DIR=$PWD/tmp/spinel bundle exec rspec spec/integration
 ```
 
+Or let Docker fetch and build the Spinel release pinned in `spinel.Dockerfile`, as CI does:
+
+```sh
+docker build -f spinel.Dockerfile --target test .         # build and test
+docker build -f spinel.Dockerfile --output tmp/spinel .   # write the binaries
+```
+
+The binaries link against the glibc of the image's Debian release and may not start where glibc is older.
+
+`script/update-spinel [TAG]` moves `spinel.Dockerfile` to the latest Spinel release, or to the one given.
+
 Known differences from running on CRuby:
 
 - Ctrl-C prints `Interrupt (Interrupt)` instead of a backtrace. The exit status is the same.

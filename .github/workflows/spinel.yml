@@ -1,0 +1,32 @@
+name: Spinel
+
+# Compiles op and op-agent with Spinel and runs the integration tests
+# against the native binaries, in spinel.Dockerfile. Experimental: see
+# "Native binaries" in the README.
+
+on:
+  push:
+    branches: [main, "experiment/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test native binaries (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -f spinel.Dockerfile --target test .

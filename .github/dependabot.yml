@@ -12,3 +12,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+
+  # The base image of spinel.Dockerfile, pinned by digest.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
