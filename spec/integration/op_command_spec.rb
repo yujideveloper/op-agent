@@ -16,6 +16,13 @@ RSpec.describe "op commands that mirror the official CLI", :integration do
     expect([status.exitstatus, stderr]).to match([1, /--bogus/])
   end
 
+  it "shows help for -h and --help before --, and leaves them to the command after it" do
+    expect(env.op("run", "-h")[0]).to include("op-agent")
+    expect(env.op("vault", "list", "--help")[0]).to include("op-agent")
+    stdout, _, status = env.op("run", "--no-masking", "--", "echo", "-h", "--help")
+    expect([stdout, status.exitstatus]).to eq(["-h --help\n", 0])
+  end
+
   it "accepts ls for item list and vault list" do
     output, status = env.op_on_terminal("unlock", bin: TestEnv::BIN_AGENT)
     raise output unless status.success?

@@ -37,7 +37,7 @@ module OpAgent
       end
 
       def call(argv)
-        return help if argv.empty? || argv.first == "help" || argv.intersect?(%w[-h --help])
+        return help if argv.empty? || argv.first == "help" || help_option?(argv)
 
         # --account is a global option: it may come before the command too.
         account, argv = extract_account(argv)
@@ -73,6 +73,11 @@ module OpAgent
         when "signout" then signout(rest)
         else raise UsageError, "unsupported command: #{command} (see `op --help`)"
         end
+      end
+
+      # Arguments after `--` are the command's own, as in the official CLI.
+      def help_option?(argv)
+        argv.take_while { |arg| arg != "--" }.intersect?(%w[-h --help])
       end
 
       # Takes --account out of the options, which end at `--` for op run.
