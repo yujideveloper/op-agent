@@ -54,8 +54,13 @@ module FakeOpCli
 
   def signin
     tty = File.open("/dev/tty", "r+") # rubocop:disable Style/FileOpen
-    tty.write("Enter the password: ")
-    password = tty.noecho(&:gets).to_s.chomp
+    # Echo is turned off before the prompt is written: a test types the
+    # password as soon as it sees the prompt, which may otherwise arrive
+    # while echo is still on.
+    password = tty.noecho do |io|
+      io.write("Enter the password: ")
+      io.gets
+    end.to_s.chomp
     tty.write("\n")
     unless password == state("password").to_s.strip
       $stderr.write("[ERROR] 2026/01/01 00:00:00 authentication failed\n")
