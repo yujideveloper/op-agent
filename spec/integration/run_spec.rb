@@ -45,7 +45,7 @@ RSpec.describe "op run", :integration do
   it "refuses credentials from env files and does not start the command" do
     File.write(env_file, "OP_SESSION_other=abc\n")
     stdout, stderr, status = op_run("--no-masking", "--env-file", env_file, keys: [])
-    expect([stdout, status.exitstatus, stderr]).to match(["", 2, /cannot be set by op run/])
+    expect([stdout, status.exitstatus, stderr]).to match(["", 1, /cannot be set by op run/])
   end
 
   it "does not start the command when a reference fails" do
@@ -55,9 +55,14 @@ RSpec.describe "op run", :integration do
     expect(stderr).to include("not found").and include("could not resolve B")
   end
 
+  it "exits with 1 when the command cannot be started, as the official CLI does" do
+    _, stderr, status = env.op("run", "--no-masking", "--", "op-agent-missing-command")
+    expect([status.exitstatus, stderr]).to match([1, /cannot run op-agent-missing-command/])
+  end
+
   it "requires --no-masking" do
     stdout, stderr, status = op_run(keys: [])
-    expect([stdout, status.exitstatus, stderr]).to match(["", 2, /--no-masking/])
+    expect([stdout, status.exitstatus, stderr]).to match(["", 1, /--no-masking/])
   end
 
   it "rejects references embedded in longer values" do

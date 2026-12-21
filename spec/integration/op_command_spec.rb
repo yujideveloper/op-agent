@@ -11,6 +11,11 @@ RSpec.describe "op commands that mirror the official CLI", :integration do
     expect([stdout, status.exitstatus]).to eq(["2.5.1\n", 0])
   end
 
+  it "exits with 1 on a usage error, as the official CLI does" do
+    _, stderr, status = env.op("vault", "list", "--bogus")
+    expect([status.exitstatus, stderr]).to match([1, /--bogus/])
+  end
+
   it "accepts ls for item list and vault list" do
     output, status = env.op_on_terminal("unlock", bin: TestEnv::BIN_AGENT)
     raise output unless status.success?

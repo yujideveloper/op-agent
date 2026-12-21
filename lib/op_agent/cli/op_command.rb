@@ -5,7 +5,6 @@ module OpAgent
     # The `op` wrapper. Supported commands go through the agent; anything
     # else is refused rather than passed to the official CLI.
     class OpCommand
-      USAGE_ERROR = 2
       # Aliases the official CLI accepts for `item list` and `vault list`.
       SUBCOMMAND_ALIASES = { "ls" => "list" }.freeze
 
@@ -41,15 +40,11 @@ module OpAgent
         return version if [["--version"], ["-v"]].include?(argv)
 
         dispatch(argv)
-      rescue UsageError => e
-        @output.error(e.message)
-        USAGE_ERROR
       rescue Commands::Run::ResolveFailed => e
         e.exit_code
-      rescue Commands::Run::CommandNotStarted => e
-        @output.error(e.message)
-        127
       rescue Error, SystemCallError => e
+        # Usage errors and a command that op run cannot start exit with 1,
+        # as in the official CLI.
         @output.error(e.message)
       end
 
