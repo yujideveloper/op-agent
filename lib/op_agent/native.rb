@@ -18,10 +18,23 @@ module OpAgent
         ffi_cflags "-D_GNU_SOURCE"
         ffi_source <<~SRC
           #include <errno.h>
+          #include <poll.h>
           #include <string.h>
           #include <sys/socket.h>
           #include <sys/types.h>
           #include <sys/uio.h>
+
+          /* The socket is non-blocking: wait for it as CRuby's send_io and
+             recv_io do, rather than fail with EAGAIN. */
+          static int op_agent_retry(int sock, short events) {
+            if (errno == EINTR) return 1;
+            if (errno != EAGAIN && errno != EWOULDBLOCK) return 0;
+            struct pollfd pfd = { sock, events, 0 };
+            while (poll(&pfd, 1, -1) < 0) {
+              if (errno != EINTR) return 0;
+            }
+            return 1;
+          }
 
           long op_agent_peer_uid(int sock) {
             struct ucred cred;
@@ -47,7 +60,7 @@ module OpAgent
             cmsg->cmsg_len = CMSG_LEN(sizeof(int));
             memcpy(CMSG_DATA(cmsg), &fd, sizeof(int));
             ssize_t n;
-            do { n = sendmsg(sock, &msg, MSG_NOSIGNAL); } while (n < 0 && errno == EINTR);
+            do { n = sendmsg(sock, &msg, MSG_NOSIGNAL); } while (n < 0 && op_agent_retry(sock, POLLOUT));
             return n < 0 ? -errno : 0;
           }
 
@@ -61,7 +74,7 @@ module OpAgent
             msg.msg_control = control;
             msg.msg_controllen = sizeof(control);
             ssize_t n;
-            do { n = recvmsg(sock, &msg, MSG_CMSG_CLOEXEC); } while (n < 0 && errno == EINTR);
+            do { n = recvmsg(sock, &msg, MSG_CMSG_CLOEXEC); } while (n < 0 && op_agent_retry(sock, POLLIN));
             if (n < 0) return -errno;
             struct cmsghdr *cmsg = CMSG_FIRSTHDR(&msg);
             if (n == 0 || cmsg == NULL || cmsg->cmsg_level != SOL_SOCKET || cmsg->cmsg_type != SCM_RIGHTS)
@@ -72,8 +85,11 @@ module OpAgent
           }
         SRC
         ffi_func :op_agent_peer_uid, [:int], :long
-        ffi_func :op_agent_send_fd, %i[int int], :long
-        ffi_func :op_agent_recv_fd, [:int], :long
+        # These two may wait in poll. Offloaded, they leave the worker to the
+        # other threads and do not hold up a collection, as CRuby's send_io
+        # and recv_io wait outside the GVL.
+        ffi_func :op_agent_send_fd, %i[int int], :long, offload: true
+        ffi_func :op_agent_recv_fd, [:int], :long, offload: true
       end
 
       # A compiled op and op-agent are installed side by side.
