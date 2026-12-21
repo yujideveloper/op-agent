@@ -45,6 +45,15 @@ Check in a new shell that `type -a op` lists the wrapper first. A directory such
 
 The official CLI itself is not looked up on `PATH`: its absolute path is the `executable` setting (see [Configuration](#configuration); `op-agent init` finds it for you). So the wrapper cannot call itself.
 
+### Updating
+
+Pull the repository, then restart the agent: a running agent keeps the code it started with, while `op` runs the new code.
+
+```sh
+git -C ~/.local/share/op-agent pull --ff-only
+op-agent restart
+```
+
 ## Configuration
 
 `~/.config/op-agent/config.yml` (or the path in `OP_AGENT_CONFIG`). The file must not be writable by other users.
