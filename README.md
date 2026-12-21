@@ -137,13 +137,13 @@ Without a terminal (for example from an editor or an AI agent):
 
 | Command | Notes |
 | --- | --- |
-| `op read REF` | `-n`, and `-o FILE [--file-mode MODE] [-f]` written by the wrapper, which asks before overwriting a file (without a terminal, pass `-f`) |
-| `op item get` / `op item list` | Read-only options: `--vault`, `--fields`, `--otp`, `--include-archive`, `--categories`, `--tags`, `--long` |
-| `op vault get` / `op vault list` | |
+| `op read REF` | `-n`, and `-o FILE [--file-mode MODE] [-f]` written by the wrapper as the official CLI does: it asks before overwriting a file (without a terminal, pass `-f`) and prints the file's path |
+| `op item get` / `op item list` (`ls`) | Read-only options: `--vault`, `--fields`, `--otp`, `--include-archive`, `--categories`, `--tags`, `--long` |
+| `op vault get` / `op vault list` (`ls`) | |
 | `op inject` | Template from `-i FILE` or stdin; output to stdout or `-o FILE` written by the wrapper, as for `op read` |
 | `op run --no-masking [--env-file FILE]... -- CMD` | See below |
 | `op signin` / `op signout` | Same as `op-agent unlock` / `op-agent lock` |
-| `op --version` | Wrapper and official CLI versions |
+| `op --version` | The official CLI's version; `op-agent version` shows op-agent's |
 
 `--format`, `--iso-timestamps` and `--no-color` are accepted by `read`, `item` and `vault`. Everything else, including `--account`, `--session`, `--config`, `--cache` and `--debug`, is refused. Use the official CLI directly for account setup and other commands.
 

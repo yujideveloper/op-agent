@@ -22,7 +22,7 @@ RSpec.describe OpAgent::SecureFileWriter do
 
   it "refuses to overwrite without force" do
     File.write(path, "old")
-    expect { described_class.write(path, "new") }.to raise_error(OpAgent::UsageError, /--force/)
+    expect { described_class.write(path, "new") }.to raise_error(OpAgent::Error, /cannot prompt.*--force/)
     expect([File.read(path), leftovers]).to eq(["old", []])
   end
 
@@ -30,7 +30,7 @@ RSpec.describe OpAgent::SecureFileWriter do
     File.write(path, "old")
     asked = []
     expect { described_class.write(path, "new", confirm: ->(p) { (asked << p) && false }) }
-      .to raise_error(OpAgent::Error, /was not overwritten/)
+      .to raise_error(OpAgent::SecureFileWriter::Declined)
     expect(File.read(path)).to eq("old")
     described_class.write(path, "new", confirm: ->(_) { true })
     expect([File.read(path), asked]).to eq(["new", [path]])
@@ -38,7 +38,7 @@ RSpec.describe OpAgent::SecureFileWriter do
 
   it "refuses to overwrite when nobody can be asked" do
     File.write(path, "old")
-    expect { described_class.write(path, "new", confirm: ->(_) {}) }.to raise_error(OpAgent::UsageError, /--force/)
+    expect { described_class.write(path, "new", confirm: ->(_) {}) }.to raise_error(OpAgent::Error, /cannot prompt/)
   end
 
   it "replaces an existing file with force and keeps its mode" do

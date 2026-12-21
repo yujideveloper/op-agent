@@ -50,6 +50,19 @@ module OpAgent
       WRAPPER_FAILURE
     end
 
+    # Writes the output of `op read -o` and `op inject -o` the way the
+    # official CLI does: an existing file is overwritten only with --force
+    # or after the user agrees on the terminal, whose prompt shows the path
+    # as given, and the absolute path of the written file is printed.
+    def write_file(path, data, mode:, force:, ask: TerminalPrompt.method(:confirm))
+      confirm = ->(_) { ask.call("File #{path} already exists, overwrite it?") }
+      @stdout.write("#{SecureFileWriter.write(path, data, mode: mode, force: force, confirm: confirm)}\n")
+      0
+    rescue SecureFileWriter::Declined
+      @stderr.write("Aborting.\n")
+      0
+    end
+
     def success?(frame)
       frame["type"] == "result" && frame["exit_code"] == 0
     end

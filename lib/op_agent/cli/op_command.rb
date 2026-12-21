@@ -6,6 +6,8 @@ module OpAgent
     # else is refused rather than passed to the official CLI.
     class OpCommand
       USAGE_ERROR = 2
+      # Aliases the official CLI accepts for `item list` and `vault list`.
+      SUBCOMMAND_ALIASES = { "ls" => "list" }.freeze
 
       HELP = <<~TEXT.freeze
         op (op-agent #{VERSION}) - 1Password CLI wrapper backed by a per-user agent
@@ -13,14 +15,14 @@ module OpAgent
         Supported commands:
           op read REFERENCE [-n] [-o FILE [--file-mode MODE] [-f]]
           op item get ITEM [--vault VAULT] [--fields FIELDS] [--otp] [--include-archive] [--format FORMAT]
-          op item list [--vault VAULT] [--categories LIST] [--tags LIST] [--long] [--include-archive] [--format FORMAT]
+          op item list|ls [--vault VAULT] [--categories LIST] [--tags LIST] [--long] [--include-archive] [--format FORMAT]
           op vault get VAULT [--format FORMAT]
-          op vault list [--format FORMAT]
+          op vault list|ls [--format FORMAT]
           op inject [-i FILE] [-o FILE [--file-mode MODE] [-f]]
           op run --no-masking [--env-file FILE]... -- COMMAND [ARGS...]
           op signin     same as `op-agent unlock`
           op signout    same as `op-agent lock` (stays locked across restarts)
-          op --version
+          op --version  the official CLI's version (`op-agent version` shows op-agent's)
 
         Global options accepted by read, item and vault: --format, --iso-timestamps, --no-color.
         Use the official CLI directly for account setup and other commands.
@@ -57,7 +59,8 @@ module OpAgent
         command, *rest = argv
         case command
         when "read" then read(rest)
-        when "item", "vault" then execute("#{command} #{rest.first}", rest.drop(1))
+        when "item", "vault"
+          execute("#{command} #{SUBCOMMAND_ALIASES.fetch(rest.first, rest.first)}", rest.drop(1))
         when "inject" then Commands::Inject.new(client: client, output: @output, stdin: @stdin,
                                                 max_input: (config.max_frame_size * 3 / 4) - 4096).call(rest)
         when "run" then Commands::Run.new(client: client, output: @output, env: @env).call(rest)
@@ -98,9 +101,7 @@ module OpAgent
         return @output.emit(frame) unless out_file && @output.success?(frame)
 
         @output.emit(frame, write_stdout: false)
-        SecureFileWriter.write(out_file, Protocol.decode_bytes(frame["stdout_b64"]),
-                               mode: mode, force: force, confirm: SecureFileWriter.method(:ask_overwrite))
-        0
+        @output.write_file(out_file, Protocol.decode_bytes(frame["stdout_b64"]), mode: mode, force: force)
       end
 
       def signin(args)
@@ -115,16 +116,11 @@ module OpAgent
         AgentCommand.new(stdout: @stdout, stderr: @stderr).call(["lock"])
       end
 
+      # Prints the official CLI's version only, as the official CLI does, so
+      # that scripts reading it keep working. `op-agent version` shows the
+      # wrapper's version.
       def version
-        @stdout.write("op-agent #{VERSION}\n")
-        frame = client.execute("version", [])
-        return @output.emit(frame) unless @output.success?(frame)
-
-        @stdout.write("official CLI (#{config.backend}): #{Protocol.decode_bytes(frame["stdout_b64"])}")
-        unless frame["stdout_b64"].empty? || Protocol.decode_bytes(frame["stdout_b64"]).end_with?("\n")
-          @stdout.write("\n")
-        end
-        0
+        @output.emit(client.execute("version", []))
       end
 
       def help

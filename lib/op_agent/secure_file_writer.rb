@@ -19,6 +19,9 @@ module OpAgent
     DEFAULT_MODE = 0o600
     LINK_UNSUPPORTED = [Errno::EPERM, Errno::EOPNOTSUPP, Errno::EXDEV, Errno::ENOSYS].freeze
 
+    # Raised when the user chose to keep an existing file.
+    class Declined < Error; end
+
     module_function
 
     def write(path, data, mode: DEFAULT_MODE, force: false, confirm: nil)
@@ -40,15 +43,13 @@ module OpAgent
       end
     end
 
-    # The confirmation used by `op read` and `op inject`.
-    def ask_overwrite(path)
-      TerminalPrompt.confirm("op-agent: #{path} already exists. Overwrite it?")
-    end
-
     def confirm_overwrite!(path, confirm)
       answer = confirm&.call(path)
-      raise UsageError, "#{path} already exists; pass --force to overwrite it" if answer.nil?
-      raise Error, "#{path} was not overwritten" unless answer
+      if answer.nil?
+        raise Error, "#{path} already exists; cannot prompt for confirmation, use the '-f' or '--force' flag " \
+                     "to skip confirmation"
+      end
+      raise Declined, "#{path} was kept" unless answer
     end
 
     def parse_mode(value)

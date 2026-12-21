@@ -48,10 +48,10 @@ _op_agent_op() {
   cmd="${COMP_WORDS[1]}"
   if [[ $cmd == item || $cmd == vault ]]; then
     if ((COMP_CWORD == 2)); then
-      COMPREPLY=($(compgen -W "get list" -- "$cur"))
+      COMPREPLY=($(compgen -W "get list ls" -- "$cur"))
       return
     fi
-    cmd="$cmd ${COMP_WORDS[2]}"
+    cmd="$cmd ${COMP_WORDS[2]/#ls/list}"
   fi
 
   opts=""

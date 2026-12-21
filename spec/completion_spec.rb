@@ -29,7 +29,8 @@ RSpec.describe OpAgent::Completion do
   it "completes the wrapper's commands and subcommands" do
     expect(complete("_op_agent_op", "op", "")).to match_array(%w[read item vault inject run signin signout
                                                                  --version --help])
-    expect(complete("_op_agent_op", "op", "vault", "")).to eq(%w[get list])
+    expect(complete("_op_agent_op", "op", "vault", "")).to eq(%w[get list ls])
+    expect(complete("_op_agent_op", "op", "item", "ls", "--v")).to eq(%w[--vault])
   end
 
   it "offers only the options each command accepts" do
