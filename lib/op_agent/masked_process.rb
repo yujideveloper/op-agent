@@ -52,6 +52,7 @@ module OpAgent
     # would have written there itself.
     def copy(reader, writer, masker)
       writer.binmode
+      writer.flush
       loop { write_now(writer, masker.feed(reader.readpartial(READ_SIZE))) }
     rescue EOFError
       write_now(writer, masker.finish)
@@ -61,11 +62,13 @@ module OpAgent
       reader.close
     end
 
+    # Unbuffered, so that output reaches the reader at once and a broken
+    # pipe is reported by every Ruby implementation.
     def write_now(writer, data)
-      return if data.empty?
-
-      writer.write(data)
-      writer.flush
+      until data.empty?
+        written = writer.syswrite(data)
+        data = data.byteslice(written..)
+      end
     end
 
     def forward_signals(pid)
