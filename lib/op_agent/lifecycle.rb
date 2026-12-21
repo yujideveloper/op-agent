@@ -70,6 +70,7 @@ module OpAgent
 
       config.verify_executable!(wrapper_paths: WRAPPER_BINS)
       prepare_state_dir
+      Log.open(config.log_file).close # the detached agent can report only there
       pid = Process.spawn(agent_env, RbConfig.ruby, AGENT_BIN, "serve", "--detach",
                           in: File::NULL, out: File::NULL, err: File::NULL,
                           pgroup: true, unsetenv_others: true, chdir: "/")
@@ -107,6 +108,12 @@ module OpAgent
         server = bind_socket
         run_agent(server, logger, lock_file)
       end
+    rescue StandardError => e
+      # Detached, the log is the only place a failure to start can be seen.
+      # Failures while serving are not logged here, as their messages could
+      # carry what the agent handles.
+      logger&.error("the agent could not start: #{e.message}") if detach && !@serving
+      raise
     end
 
     # Creates the lock marker while no agent is running. Returns false if an
@@ -198,6 +205,7 @@ module OpAgent
       agent = Agent.new(config: config, backend: backend, runner: runner, marker: marker, logger: logger)
       %w[TERM INT HUP].each { |sig| trap(sig) { agent.request_shutdown } }
       socket_inode = File.lstat(config.socket_path).ino
+      @serving = true
       agent.serve(server)
       :stopped
     ensure

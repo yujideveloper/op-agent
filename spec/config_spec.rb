@@ -43,6 +43,7 @@ RSpec.describe OpAgent::Config do
     "an account starting with -" => [{ "account" => "--debug" }, /account/],
     "a non-positive timeout" => [{ "command_timeout" => 0 }, /command_timeout/],
     "a string timeout" => [{ "auth_timeout" => "10" }, /auth_timeout/],
+    "a runtime_dir too long for a socket" => [{ "runtime_dir" => "/#{"d" * 100}" }, /set a shorter runtime_dir/],
     "a tiny frame size" => [{ "max_frame_size" => 10 }, /max_frame_size/]
   }.each do |description, (override, error)|
     it "rejects #{description}" do

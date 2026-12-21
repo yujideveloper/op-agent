@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "socket"
 require "yaml"
 
 module OpAgent
@@ -83,6 +84,7 @@ module OpAgent
       @account = fetch_account(values)
       @session_env = fetch_session_env(values)
       @runtime_dir = fetch_absolute_path(values, "runtime_dir") || File.join(self.class.default_state_dir, "run")
+      verify_socket_path!
       @log_file = fetch_absolute_path(values, "log_file") || File.join(File.dirname(@runtime_dir), "agent.log")
       @command_timeout = fetch_positive_number(values, "command_timeout")
       @auth_timeout = fetch_positive_number(values, "auth_timeout")
@@ -175,6 +177,15 @@ module OpAgent
       raise ConfigError, "#{key} must not contain NUL" if path.include?("\0")
 
       path
+    end
+
+    # A Unix socket path has a small fixed limit, which a deep runtime_dir
+    # can exceed; the system reports the limit.
+    def verify_socket_path!
+      Socket.sockaddr_un(socket_path)
+    rescue ArgumentError => e
+      raise ConfigError, "runtime_dir is too long for the agent socket #{socket_path} (#{e.message}); " \
+                         "set a shorter runtime_dir"
     end
 
     def fetch_positive_number(values, key)

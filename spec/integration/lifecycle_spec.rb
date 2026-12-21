@@ -18,6 +18,30 @@ RSpec.describe "agent lifecycle", :integration do
     expect([status.exitstatus, stdout]).to match([0, /running .*\nstate: ready/])
   end
 
+  context "when the detached agent fails to start" do
+    let(:env) { TestEnv.new("start_timeout" => 2) }
+
+    it "logs why" do
+      FileUtils.mkdir_p(env.runtime_dir, mode: 0o700)
+      File.write(File.join(env.runtime_dir, "agent.lock"), "")
+      File.chmod(0o644, File.join(env.runtime_dir, "agent.lock"))
+      _, stderr, status = env.agent("start")
+      expect([status.exitstatus, stderr]).to match([1, /did not start within 2s; see .*agent\.log/])
+      log = File.read(File.join(env.root, "state", "agent.log"))
+      expect(log).to match(/ERROR .* the agent could not start: .*agent\.lock must not be accessible by other users/)
+    end
+  end
+
+  context "when the log file cannot be written" do
+    let(:env) { TestEnv.new("log_file" => "/nonexistent-op-agent-dir/agent.log") }
+
+    it "reports it before starting the agent" do
+      _, stderr, status = env.agent("start")
+      message = %r{\Aop-agent: No such file or directory .*/nonexistent-op-agent-dir/agent\.log\n\z}
+      expect([status.exitstatus, stderr]).to match([1, message])
+    end
+  end
+
   it "creates the runtime directory and socket privately" do
     env.agent("start")
     expect(File.stat(env.runtime_dir).mode & 0o777).to eq(0o700)

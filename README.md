@@ -93,8 +93,8 @@ account: my  # optional
 | `executable` | (required) | Absolute path of the official CLI |
 | `account` | (required for `linux`) | Account shorthand, sign-in address or ID, passed as `--account` |
 | `session_env` | (required for `linux`) | Name of the session variable the official CLI reads; see below |
-| `runtime_dir` | `~/.local/state/op-agent/run` | Socket, process lock and lock marker |
-| `log_file` | `<runtime_dir>/../agent.log` | Log of the background agent |
+| `runtime_dir` | `~/.local/state/op-agent/run` | Socket, process lock and lock marker. The socket path `<runtime_dir>/agent.sock` must fit the system limit for Unix sockets (108 bytes on Linux) |
+| `log_file` | `<runtime_dir>/../agent.log` | Log of the background agent, including why it could not start |
 | `command_timeout` | `120` | Seconds per official CLI command |
 | `auth_timeout` | `180` | Seconds to finish signing in |
 | `request_timeout` | `10` | Seconds to send a request or wait for a busy agent |

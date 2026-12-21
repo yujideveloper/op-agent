@@ -21,6 +21,10 @@ module OpAgent
       new(file)
     end
 
+    def close
+      @io.close
+    end
+
     def info(message) = write("INFO", message)
 
     def warn(message) = write("WARN", message)
