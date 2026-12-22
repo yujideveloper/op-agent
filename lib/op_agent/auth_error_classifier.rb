@@ -15,8 +15,11 @@ module OpAgent
 
     Rule = Data.define(:cli_version, :exit_code, :stderr, :kind)
 
-    def self.load(path = RULES_PATH)
-      data = YAML.safe_load_file(path, permitted_classes: [], aliases: false) || []
+    def self.load = parse(Native.auth_error_rules, RULES_PATH)
+
+    # Builds a classifier from rules in YAML; path names them in errors.
+    def self.parse(yaml, path)
+      data = YAML.safe_load(yaml, permitted_classes: [], aliases: false) || []
       raise ConfigError, "#{path}: rules must be a list" unless data.is_a?(Array)
 
       new(data.map { |entry| build_rule(entry, path) })

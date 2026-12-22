@@ -11,16 +11,11 @@ RSpec.describe OpAgent::AuthErrorClassifier do
     fixtures.each do |path|
       it "classifies every sample in #{File.basename(path)}" do
         fixture = YAML.safe_load_file(path)
-        rules = fixture.fetch("rules")
-        Dir.mktmpdir do |dir|
-          rules_file = File.join(dir, "rules.yml")
-          File.write(rules_file, YAML.dump(rules))
-          classifier = described_class.load(rules_file)
-          fixture.fetch("samples").each do |sample|
-            kind = classifier.classify(cli_version: fixture.fetch("cli_version"),
-                                       exit_code: sample.fetch("exit_code"), stderr: sample.fetch("stderr"))
-            expect(kind.to_s).to eq(sample.fetch("expected")), sample.fetch("name")
-          end
+        classifier = described_class.parse(YAML.dump(fixture.fetch("rules")), path)
+        fixture.fetch("samples").each do |sample|
+          kind = classifier.classify(cli_version: fixture.fetch("cli_version"),
+                                     exit_code: sample.fetch("exit_code"), stderr: sample.fetch("stderr"))
+          expect(kind.to_s).to eq(sample.fetch("expected")), sample.fetch("name")
         end
       end
     end

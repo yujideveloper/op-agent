@@ -10,7 +10,6 @@ module OpAgent
   # authorization while typing.
   module Completion
     SHELLS = %w[bash].freeze
-    BASH_TEMPLATE = File.join(__dir__, "completion.bash")
 
     # Options handled by the wrapper itself, per command.
     WRAPPER_OPTIONS = {
@@ -54,7 +53,7 @@ module OpAgent
         "OP_COMMANDS" => OP_COMMANDS.join(" "), "AGENT_COMMANDS" => AGENT_COMMANDS.join(" "),
         "BACKENDS" => Config::BACKENDS.join(" "), "INIT_OPTIONS" => INIT_OPTIONS.join(" "), "SHELLS" => SHELLS.join(" ")
       }
-      File.read(BASH_TEMPLATE).gsub(/@@([A-Z_]+)@@/) { values.fetch(Regexp.last_match(1)) }
+      Native.completion_template.gsub(/@@([A-Z_]+)@@/) { values.fetch(Regexp.last_match(1)) }
     end
   end
 end

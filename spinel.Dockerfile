@@ -47,8 +47,10 @@ RUN mkdir -p /out/licenses/spinel \
 
 # The tests run on CRuby and drive the native binaries. They need a user
 # other than root, who could write through the permissions they take away.
+# The source moves away first, as it is not there where the binaries run.
 FROM build AS test
-RUN useradd --create-home tester && chown -R tester /src
+RUN mv /src /test && useradd --create-home tester && chown -R tester /test
+WORKDIR /test
 USER tester
 RUN OP_AGENT_TEST_BIN_DIR=/out bundle exec rspec spec/integration
 
