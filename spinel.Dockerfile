@@ -5,9 +5,10 @@
 #   docker build -f spinel.Dockerfile --output tmp/spinel .    # write the binaries
 #
 # The binaries link against the image's glibc and may not start where
-# glibc is older.
+# glibc is older. Debian bookworm keeps that at glibc 2.35: Ubuntu 22.04
+# and later run them.
 
-FROM ruby:4.0-slim-trixie@sha256:eaecebca63205af55a09292294e4d2421c20b07ae5ee7192ae6a9c3f7aff07f5 AS spinel
+FROM ruby:4.0-slim-bookworm@sha256:dc55d62d20a2260a19b16a2a74d12ee2adff854401b132ed3e4d44b15f0d1662 AS spinel
 
 # script/update-spinel rewrites both from a release.
 ARG SPINEL_VERSION=2026.11.29
@@ -26,6 +27,7 @@ RUN tarball="spinel-$SPINEL_VERSION.tar.xz" \
  && rm "$tarball" \
  && make -C "spinel-$SPINEL_VERSION" -j"$(nproc)" \
  && ln -s "/opt/spinel-$SPINEL_VERSION/spinel" /usr/local/bin/spinel
+ENV SPINEL_HOME=/opt/spinel-$SPINEL_VERSION
 
 FROM spinel AS build
 WORKDIR /src
@@ -33,6 +35,15 @@ COPY Gemfile Gemfile.lock ./
 RUN bundle install
 COPY . .
 RUN script/build-spinel /out
+
+# The binaries carry Spinel's runtime and the Spinel packages they use, so
+# Spinel's license and those of all its packages go with them.
+RUN mkdir -p /out/licenses/spinel \
+ && cp LICENSE /out/LICENSE \
+ && cp "$SPINEL_HOME/LICENSE" /out/licenses/spinel/ \
+ && cd "$SPINEL_HOME" \
+ && find packages -mindepth 2 -maxdepth 2 \( -name 'LICENSE*' -o -name 'COPYING*' -o -name BSDL \) \
+      -exec cp --parents {} /out/licenses/spinel/ \;
 
 # The tests run on CRuby and drive the native binaries. They need a user
 # other than root, who could write through the permissions they take away.

@@ -218,7 +218,15 @@ docker build -f spinel.Dockerfile --target test .         # build and test
 docker build -f spinel.Dockerfile --output tmp/spinel .   # write the binaries
 ```
 
-The binaries link against the glibc of the image's Debian release and may not start where glibc is older.
+The binaries link against the glibc of the image's Debian release, bookworm: they need glibc 2.35 or later, as in Ubuntu 22.04 and Debian 12.
+
+Each push to main also uploads the binaries built and tested by CI as artifacts of its [Spinel workflow run](https://github.com/yujideveloper/op-agent/actions/workflows/spinel.yml), one tarball for each architecture, with the licenses of op-agent and Spinel. Artifacts expire after 90 days, and downloading one needs a GitHub login. To fetch and check one with the GitHub CLI:
+
+```sh
+gh run download RUN_ID -R yujideveloper/op-agent -n op-agent-spinel-linux-x86_64   # or -arm64
+gh attestation verify op-agent-spinel-linux-x86_64.tar.gz -R yujideveloper/op-agent
+tar -xzf op-agent-spinel-linux-x86_64.tar.gz
+```
 
 `script/update-spinel [TAG]` moves `spinel.Dockerfile` to the latest Spinel release, or to the one given.
 
