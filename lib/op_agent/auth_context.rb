@@ -49,8 +49,8 @@ module OpAgent
 
     attr_reader :cancelled
 
-    def initialize(agent:, socket:, request:, cancelled:, config:, interactive:)
-      @agent = agent
+    def initialize(session:, socket:, request:, cancelled:, config:, interactive:)
+      @session = session
       @socket = socket
       @request = request
       @cancelled = cancelled
@@ -70,11 +70,11 @@ module OpAgent
 
       @handshakes += 1
       challenge = Challenge.new
-      @agent.register_challenge(challenge, @cancelled)
+      @session.register_challenge(challenge, @cancelled)
       begin
         handshake(challenge, account)
       ensure
-        @agent.unregister_challenge(challenge)
+        @session.unregister_challenge(challenge)
         challenge.close
       end
     end

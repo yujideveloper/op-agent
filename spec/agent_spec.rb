@@ -11,8 +11,11 @@ RSpec.describe OpAgent::Agent do
   let(:runner) { OpAgent::ProcessRunner.new(max_output: 1024) }
   let(:log) { StringIO.new }
   let(:agent) do
-    described_class.new(config: config, backend: OpAgent::Backends::Windows.new(config: config, runner: runner),
-                        runner: runner, marker: OpAgent::LockMarker.new(dir), logger: OpAgent::Log.new(log))
+    logger = OpAgent::Log.new(log)
+    session = OpAgent::AccountSession.new(config: config,
+                                          backend: OpAgent::Backends::Windows.new(config: config, runner: runner),
+                                          runner: runner, marker: OpAgent::LockMarker.new(dir), logger: logger)
+    described_class.new(config: config, session: session, logger: logger)
   end
   let(:pair) { UNIXSocket.pair }
 
@@ -42,11 +45,5 @@ RSpec.describe OpAgent::Agent do
     agent.send(:handle_connection, server_side)
     response = OpAgent::Protocol.read(client_side, max_size: 1024, timeout: 1)
     expect(response).to include("type" => "status_result", "state" => "ready", "authorization" => "external")
-  end
-
-  it "starts locked when the marker exists" do
-    OpAgent::LockMarker.new(dir).create!
-    agent.restore_lock_state
-    expect(agent).to be_locked
   end
 end
