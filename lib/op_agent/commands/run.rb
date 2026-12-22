@@ -105,9 +105,21 @@ module OpAgent
       end
 
       def start(environment, command)
+        flush_output
         @exec.call(environment, [command[0], command[0]], *command[1..], unsetenv_others: true)
       rescue SystemCallError => e
         raise CommandNotStarted, "cannot run #{command[0]}: #{e.message}"
+      end
+
+      # exec discards what Ruby still holds in its buffers, so write that
+      # out first. A reader that has gone does not keep the command from
+      # starting.
+      def flush_output
+        [@stdout, @stderr].each do |io|
+          io.flush
+        rescue IOError, SystemCallError
+          nil
+        end
       end
 
       def run_masked(environment, command, secrets)
