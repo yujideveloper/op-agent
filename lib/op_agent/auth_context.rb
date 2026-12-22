@@ -101,7 +101,7 @@ module OpAgent
       frame = { "type" => "auth_required", "id" => @request["id"], "challenge" => challenge.id,
                 "account" => account, "timeout" => @config.auth_timeout }
       Protocol.write(@socket, frame, max_size: @config.max_frame_size, timeout: @config.request_timeout)
-      @socket.send_io(token_writer)
+      Native.send_io(@socket, token_writer)
     rescue ProtocolError, SystemCallError, IOError
       raise AgentError.new("AUTH_CANCELLED", "the client disconnected")
     end

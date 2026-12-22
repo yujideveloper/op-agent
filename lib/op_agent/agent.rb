@@ -85,7 +85,7 @@ module OpAgent
     end
 
     def handle_connection(socket)
-      uid, = socket.getpeereid
+      uid = Native.peer_uid(socket)
       unless uid == Process.uid
         @logger.warn("rejected connection from uid #{uid}")
         return

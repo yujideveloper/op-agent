@@ -1,0 +1,71 @@
+name: Spinel
+
+# Compiles op and op-agent with Spinel and runs the integration tests
+# against the native binaries, in spinel.Dockerfile. Experimental: see
+# "Native binaries" in the README.
+#
+# A push to main also uploads the binaries as workflow artifacts and
+# attests their build provenance. Nothing else publishes, so that what a
+# pull request builds never reaches anyone.
+
+on:
+  push:
+    branches: [main, "experiment/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test native binaries (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      PACKAGE: op-agent-spinel-linux-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -f spinel.Dockerfile --target test .
+      # The binaries stage reuses the build the tests ran against. The
+      # tarball keeps the executable bits, which the artifact's zip drops.
+      # It stays zipped, as gh run download extracts only zip files.
+      - name: Package the binaries
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          docker build -f spinel.Dockerfile --output "dist/$PACKAGE" .
+          tar -czf "$PACKAGE.tar.gz" -C dist "$PACKAGE"
+      - uses: actions/upload-artifact@v7.0.2
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: ${{ env.PACKAGE }}
+          path: ${{ env.PACKAGE }}.tar.gz
+          if-no-files-found: error
+
+  attest:
+    name: Attest the native binaries
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Only this job, which runs for a push to main alone, can sign.
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: op-agent-spinel-linux-*
+          merge-multiple: true
+      - uses: actions/attest@v4.2.2
+        with:
+          subject-path: op-agent-spinel-linux-*.tar.gz

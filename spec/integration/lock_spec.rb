@@ -77,7 +77,7 @@ RSpec.describe "explicit lock", :integration do
   end
 
   it "cancels a sign-in in progress" do
-    PTY.spawn(env.env, RbConfig.ruby, TestEnv::BIN_OP, "read", reference) do |reader, _writer, pid|
+    PTY.spawn(env.env, *TestEnv.command(TestEnv::BIN_OP), "read", reference) do |reader, _writer, pid|
       env.send(:read_until, reader, "Enter the password: ")
       expect(env.agent("lock")[0]).to eq("op-agent: locked\n")
       output = env.send(:read_rest, reader)

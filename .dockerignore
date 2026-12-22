@@ -1,0 +1,6 @@
+.git/
+.bundle/
+vendor/
+tmp/
+coverage/
+.rspec_status

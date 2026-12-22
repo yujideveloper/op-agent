@@ -1,0 +1,32 @@
+#!/bin/sh
+# Points spinel.Dockerfile at a Spinel release: the latest one, or the tag
+# given. Rewrites SPINEL_VERSION and SPINEL_SHA256 from the release asset's
+# digest. Needs the GitHub CLI (gh).
+#
+# Usage: script/update-spinel [TAG]
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+dockerfile="$root/spinel.Dockerfile"
+repo=matz/spinel
+
+tag=${1:-$(gh release view --repo "$repo" --json tagName --jq .tagName)}
+digest=$(gh release view "$tag" --repo "$repo" --json assets \
+  --jq ".assets[] | select(.name == \"spinel-$tag.tar.xz\") | .digest")
+
+case $digest in
+  sha256:*) sha256=${digest#sha256:} ;;
+  *) echo "update-spinel: no sha256 digest for spinel-$tag.tar.xz in release $tag" >&2; exit 1 ;;
+esac
+
+current=$(sed -n 's/^ARG SPINEL_VERSION=//p' "$dockerfile")
+sed -i \
+  -e "s/^ARG SPINEL_VERSION=.*/ARG SPINEL_VERSION=$tag/" \
+  -e "s/^ARG SPINEL_SHA256=.*/ARG SPINEL_SHA256=$sha256/" \
+  "$dockerfile"
+
+if [ "$current" = "$tag" ]; then
+  echo "Spinel is already at $tag"
+else
+  echo "Spinel: $current -> $tag"
+fi

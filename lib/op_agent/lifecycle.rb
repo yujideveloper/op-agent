@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "socket"
-require "rbconfig"
 
 module OpAgent
   # Starting, stopping and locating the agent process.
@@ -11,8 +10,7 @@ module OpAgent
   # leftover socket and bind a new one, so concurrent starts leave at most
   # one agent.
   class Lifecycle
-    AGENT_BIN = File.expand_path("../../bin/op-agent", __dir__)
-    WRAPPER_BINS = [File.expand_path("../../bin/op", __dir__)].freeze
+    WRAPPER_BINS = Native.wrapper_paths.freeze
     LOCK_RETRY = 2
     POLL = 0.05
 
@@ -71,7 +69,7 @@ module OpAgent
       config.verify_executable!(wrapper_paths: WRAPPER_BINS)
       prepare_state_dir
       Log.open(config.log_file).close # the detached agent can report only there
-      pid = Process.spawn(agent_env, RbConfig.ruby, AGENT_BIN, "serve", "--detach",
+      pid = Process.spawn(agent_env, *Native.agent_command, "serve", "--detach",
                           in: File::NULL, out: File::NULL, err: File::NULL,
                           pgroup: true, unsetenv_others: true, chdir: "/")
       Process.detach(pid)
@@ -223,7 +221,7 @@ module OpAgent
     end
 
     def verify_peer!(socket)
-      uid, = socket.getpeereid
+      uid = Native.peer_uid(socket)
       return if uid == Process.uid
 
       socket.close
