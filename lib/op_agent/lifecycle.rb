@@ -24,8 +24,17 @@ module OpAgent
       @config = config
     end
 
-    def marker
-      LockMarker.new(config.runtime_dir)
+    def lock_store
+      LockStore.new(config.runtime_dir)
+    end
+
+    # The user ID of every configured account, by label, as the agent
+    # keeps its locks. Raises ConfigError when they cannot be found.
+    def account_ids
+      config.verify_executable!(wrapper_paths: WRAPPER_BINS)
+      runner = ProcessRunner.new(max_output: config.max_frame_size / 2)
+      accounts = AccountList.fetch(runner, config.executable, env: Backends.minimal_env)
+      AccountList.identify(accounts, config.accounts)
     end
 
     # Returns a connected socket, or nil if no agent is listening.
@@ -114,16 +123,16 @@ module OpAgent
       raise
     end
 
-    # Creates the lock marker while no agent is running. Returns false if an
-    # agent holds the lock, in which case the caller should go through it.
+    # Saves a lock of every account while no agent is running, as the
+    # agent would. Returns the warnings, or nil if an agent holds the lock,
+    # in which case the caller should go through it.
     def lock_offline
       prepare_runtime_dir
       File.open(config.lock_path, File::RDWR | File::CREAT | File::NOFOLLOW, 0o600) do |file|
         verify_lock_file!(file)
-        return false unless file.flock(File::LOCK_EX | File::LOCK_NB)
+        return nil unless file.flock(File::LOCK_EX | File::LOCK_NB)
 
-        marker.create!
-        true
+        save_offline_lock(lock_store)
       end
     end
 
@@ -132,6 +141,20 @@ module OpAgent
     end
 
     private
+
+    # As AccountLocks#save_lock does for every account.
+    def save_offline_lock(store)
+      if config.accounts.size == 1
+        store.lock_all
+        return []
+      end
+
+      store.add(account_ids.values)
+      []
+    rescue ConfigError => e
+      store.lock_all
+      ["the lock was saved for every account, as #{AccountLocks::UNIDENTIFIED}: #{e.message}"]
+    end
 
     def prepare_state_dir
       SecureFS.ensure_private_dir(File.dirname(config.runtime_dir)) if default_layout?
@@ -198,7 +221,7 @@ module OpAgent
     end
 
     def run_agent(server, logger, _lock_file)
-      registry = AccountRegistry.build(config: config, marker: marker, logger: logger)
+      registry = AccountRegistry.build(config: config, logger: logger)
       agent = Agent.new(config: config, registry: registry, logger: logger)
       %w[TERM INT HUP].each { |sig| trap(sig) { agent.request_shutdown } }
       socket_inode = File.lstat(config.socket_path).ino

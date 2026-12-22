@@ -28,6 +28,7 @@ module OpAgent
       @runner = runner
       @mutex = Mutex.new
       @found = {}
+      @identities = nil
     end
 
     # Returns the Config::AccountConfig that +name+ identifies, or the
@@ -47,7 +48,24 @@ module OpAgent
       account
     end
 
+    # The user ID of every configured account by label, from
+    # `op account list` the first time and the same until the agent stops.
+    # Raises AgentError.
+    def identities
+      known = @mutex.synchronize { @identities }
+      return known if known
+
+      ids = identify(fetch_accounts)
+      @mutex.synchronize { @identities ||= ids.freeze }
+    end
+
     private
+
+    def identify(accounts)
+      AccountList.identify(accounts, @config.accounts)
+    rescue ConfigError => e
+      raise AgentError.new("BACKEND_ERROR", e.message)
+    end
 
     # Configuration refuses a label that is another account's identifier,
     # so at most one account matches. The account configured without an
@@ -63,7 +81,7 @@ module OpAgent
 
       accounts = fetch_accounts
       named = AccountList.matching(accounts, name)
-      return account if named.empty? || named == served(accounts, account)
+      return account if named.empty? || named == AccountList.served(accounts, account)
 
       raise AgentError.new("ACCOUNT_AMBIGUOUS",
                            "label #{name} also names another account set up; choose a label that names nothing else")
@@ -77,7 +95,7 @@ module OpAgent
         raise AgentError.new("ACCOUNT_AMBIGUOUS", "#{name} names #{named.size} accounts; use a more specific name")
       end
 
-      owners = @config.accounts.select { |a| served(accounts, a) == named }
+      owners = @config.accounts.select { |a| AccountList.served(accounts, a) == named }
       raise AgentError.new("ACCOUNT_MISMATCH", not_configured_message(name)) if owners.empty?
       if owners.size > 1
         raise AgentError.new("ACCOUNT_AMBIGUOUS",
@@ -85,12 +103,6 @@ module OpAgent
       end
 
       owners.first
-    end
-
-    # The accounts set up that a configured account names; without an
-    # identifier, all of them.
-    def served(accounts, account)
-      account.account ? AccountList.matching(accounts, account.account) : accounts
     end
 
     def fetch_accounts

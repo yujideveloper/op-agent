@@ -22,6 +22,9 @@ class TestEnv
   SETSID = "/usr/bin/setsid"
   PASSWORD = "correct horse battery staple"
   SESSION_ENV = "OP_SESSION_testaccount"
+  # The account the configuration names, as `op account list` shows it.
+  ACCOUNT = { "shorthand" => "testaccount", "email" => "me@example.com", "user_uuid" => "TESTUSER1",
+              "account_uuid" => "TESTACCOUNT1" }.freeze
 
   attr_reader :root, :fake_dir, :config_path, :runtime_dir, :executable
 
@@ -38,6 +41,7 @@ class TestEnv
     @executable = install_fake_op
     write_fake("password", PASSWORD)
     write_fake("session_env", SESSION_ENV)
+    write_fake("accounts.json", JSON.generate([ACCOUNT]))
     write_fake("secrets.json", JSON.generate("op://vault/item/password" => "s3cret value",
                                              "op://vault/item/token" => "tok-123\n"))
     write_config(backend, overrides)

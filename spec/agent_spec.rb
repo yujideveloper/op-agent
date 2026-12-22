@@ -11,7 +11,7 @@ RSpec.describe OpAgent::Agent do
   let(:log) { StringIO.new }
   let(:agent) do
     logger = OpAgent::Log.new(log)
-    registry = OpAgent::AccountRegistry.build(config: config, marker: OpAgent::LockMarker.new(dir), logger: logger)
+    registry = OpAgent::AccountRegistry.build(config: config, logger: logger)
     described_class.new(config: config, registry: registry, logger: logger)
   end
   let(:pair) { UNIXSocket.pair }

@@ -11,34 +11,44 @@ module OpAgent
   # authentication is in progress. status and lock do not wait for the
   # slot.
   #
+  # A lock takes effect at once: the session is marked locked, and only
+  # then does the caller save the lock and release the backend. An unlock
+  # is refused until that has finished, so that it cannot clear a lock
+  # whose saving or release is still to come.
+  #
   # The session does not talk to clients. Where an operation may need to
   # sign in, the caller passes a lambda that builds the AuthContext for
   # the client from the cancellation check the session gives it.
   class AccountSession
     attr_reader :account
 
-    def initialize(config:, account:, backend:, runner:, marker:, logger:)
+    def initialize(config:, account:, backend:, runner:, locks:, logger:)
       @config = config
       @account = account
       @backend = backend
       @runner = runner
-      @marker = marker
+      @locks = locks
       @logger = logger
       @state_mutex = Mutex.new
       @slot = Thread::Queue.new
       @slot << :slot
       @locked = false
       @lock_epoch = 0
-      @marker_error = nil
+      @locking = 0
+      @lock_error = nil
       @challenge = nil
       @stopping = false
     end
 
-    def restore_lock_state
-      @locked = @marker.locked?
-    rescue InsecurePathError => e
+    # Sets the lock state saved when the agent starts.
+    def restore(locked:)
+      @locked = locked
+    end
+
+    # Refuses everything, as the saved lock state cannot be trusted.
+    def invalidate(message)
       @locked = true
-      @marker_error = e.message
+      @lock_error = message
     end
 
     def locked? = @locked
@@ -67,7 +77,8 @@ module OpAgent
     end
 
     def unlock(build_context:)
-      raise AgentError.new("LOCK_MARKER_INVALID", marker_error_message) if @marker_error
+      raise AgentError.new("LOCK_MARKER_INVALID", lock_error_message) if @lock_error
+      raise AgentError.new("LOCK_IN_PROGRESS", "a lock is still being completed; try again") if @locking.positive?
 
       epoch = current_epoch
       context = build_context.call(cancellation(epoch, unlock: true))
@@ -81,27 +92,24 @@ module OpAgent
       end
     end
 
-    # Returns the backend's warnings.
-    def lock
-      persist_error = @state_mutex.synchronize do
+    # The first part of a lock: refuses new operations, stops those
+    # waiting and the sign-in in progress. #release completes it.
+    def mark_locked
+      @state_mutex.synchronize do
         @locked = true
         @lock_epoch += 1
+        @locking += 1
         cancel_challenge
-        begin
-          @marker.create!
-          nil
-        rescue InsecurePathError, SystemCallError => e
-          e.message
-        end
       end
       @logger.info("state: locked (#{@account.label})")
-      warnings = release_backend
-      if persist_error
-        raise AgentError.new("PERSIST_FAILED",
-                             "locked until the agent stops, but the lock could not be saved: #{persist_error}")
-      end
+    end
 
-      warnings
+    # Stops running operations, waits for the slot and lets the backend
+    # discard its credentials. Returns the backend's warnings.
+    def release
+      release_backend
+    ensure
+      @state_mutex.synchronize { @locking -= 1 }
     end
 
     # Stops what runs and lets the backend discard its credentials.
@@ -117,12 +125,12 @@ module OpAgent
     # The account's part of the status frame.
     def status
       backend_status = @backend.status
-      state = if @marker_error then "invalid_lock_marker"
+      state = if @lock_error then "invalid_lock_marker"
               elsif @locked then "locked"
               elsif @challenge then "authenticating"
               else backend_status.fetch("authorization") == "authorized" ? "authorized" : "ready"
               end
-      { "state" => state, "locked" => @locked, "lock_marker_error" => @marker_error }.merge(backend_status)
+      { "state" => state, "locked" => @locked, "lock_marker_error" => @lock_error }.merge(backend_status)
     end
 
     # Challenge bookkeeping, used by AuthContext.
@@ -171,18 +179,33 @@ module OpAgent
       raise AgentError.new("SHUTTING_DOWN", "the agent is shutting down") if context.cancelled.call
     end
 
+    # Clears the lock only once it is saved. When it is not, whatever the
+    # reason, the new credentials are discarded here: a lock of another
+    # account may have cancelled the search for the IDs, and nothing else
+    # would discard them.
     def finish_unlock(epoch)
+      ids = @locks.identities
       @state_mutex.synchronize do
-        raise AgentError.new("CANCELLED", "locked again while unlocking") unless @lock_epoch == epoch
+        raise AgentError.new("CANCELLED", "locked again while unlocking") unless @lock_epoch == epoch && @locking.zero?
 
-        @marker.remove!
+        @locks.save_unlock(@account, ids)
         @locked = false
       end
       @logger.info("state: unlocked (#{@account.label})")
-    rescue InsecurePathError, SystemCallError
+    rescue AgentError => e
+      if e.code == "CANCELLED"
+        @backend.lock.each { |w| @logger.warn(w) }
+        raise
+      end
+
+      discard_credentials("authenticated, but #{AccountLocks::UNIDENTIFIED} (#{e.message})")
+    rescue InsecurePathError, SystemCallError => e
+      discard_credentials("authenticated, but the lock could not be cleared (#{e.message})")
+    end
+
+    def discard_credentials(reason)
       @backend.lock.each { |w| @logger.warn(w) }
-      raise AgentError.new("PERSIST_FAILED",
-                           "authenticated, but the lock marker could not be removed; the agent stays locked")
+      raise AgentError.new("PERSIST_FAILED", "#{reason}; the account stays locked")
     end
 
     # Stops running operations, waits for the slot and lets the backend
@@ -212,7 +235,7 @@ module OpAgent
 
     def check_available!(auth:)
       raise AgentError.new("SHUTTING_DOWN", "the agent is shutting down") if @stopping
-      raise AgentError.new("LOCK_MARKER_INVALID", marker_error_message) if @marker_error
+      raise AgentError.new("LOCK_MARKER_INVALID", lock_error_message) if @lock_error
       raise AgentError.new("LOCKED", locked_message) if @locked && auth
     end
 
@@ -224,8 +247,9 @@ module OpAgent
       "op-agent is locked; run `op-agent unlock` (or `op signin`) to unlock"
     end
 
-    def marker_error_message
-      "the lock marker is not trustworthy (#{@marker_error}); inspect and remove it manually, then restart the agent"
+    def lock_error_message
+      "the saved lock state is not trustworthy (#{@lock_error}); inspect and repair it manually, " \
+        "then restart the agent"
     end
   end
 end

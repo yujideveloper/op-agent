@@ -24,7 +24,7 @@ module OpAgent
 
     # Serves connections until #request_shutdown is called.
     def serve(server)
-      @registry.each(&:restore_lock_state)
+      @registry.restore
       @logger.info("agent started (backend=#{@registry.backend_name}, locked=#{@registry.default.locked?})")
       accept_loop(server)
     ensure

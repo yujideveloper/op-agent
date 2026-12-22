@@ -100,10 +100,17 @@ module OpAgent
         NOT_RUNNING
       end
 
+      # The default account's, as the agent shows it.
       def offline_lock_state
-        lifecycle.marker.locked? ? "locked (run `op-agent unlock`)" : "not locked"
+        state = lifecycle.lock_store.read
+        return "not locked" if !state.all && state.ids.empty?
+
+        locked = state.all || state.locked?(lifecycle.account_ids.fetch(config.default_account.label))
+        locked ? "locked (run `op-agent unlock`)" : "not locked"
       rescue InsecurePathError => e
-        "invalid lock marker: #{e.message}"
+        "invalid lock state: #{e.message}"
+      rescue ConfigError => e
+        "locked, as #{AccountLocks::UNIDENTIFIED} (#{e.message})"
       end
 
       def describe_state(frame)
@@ -124,7 +131,11 @@ module OpAgent
       def lock
         socket = lifecycle.connect
         if socket.nil?
-          return print_line("op-agent: locked (agent not running)") if lifecycle.lock_offline
+          warnings = lifecycle.lock_offline
+          if warnings
+            warnings.each { |w| @output.warn(w) }
+            return print_line("op-agent: locked (agent not running)")
+          end
 
           socket = lifecycle.connect_or_start
         end

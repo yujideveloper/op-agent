@@ -93,7 +93,7 @@ account: my  # optional
 | `executable` | (required) | Absolute path of the official CLI |
 | `account` | (required for `linux`) | Account shorthand, sign-in address or ID, passed as `--account` |
 | `session_env` | (required for `linux`) | Name of the session variable the official CLI reads; see below |
-| `runtime_dir` | `~/.local/state/op-agent/run` | Socket, process lock and lock marker. The socket path `<runtime_dir>/agent.sock` must fit the system limit for Unix sockets (108 bytes on Linux) |
+| `runtime_dir` | `~/.local/state/op-agent/run` | Socket, process lock and saved lock state. The socket path `<runtime_dir>/agent.sock` must fit the system limit for Unix sockets (108 bytes on Linux) |
 | `log_file` | `<runtime_dir>/../agent.log` | Log of the background agent, including why it could not start |
 | `command_timeout` | `120` | Seconds per official CLI command |
 | `auth_timeout` | `180` | Seconds to finish signing in |
@@ -170,7 +170,7 @@ Everything else, including `--session`, `--config`, `--cache` and `--debug`, is 
 
 ## Lock and lifecycle
 
-- `op-agent lock` (or `op signout`) stops running operations, signs out the session and refuses requests. The lock is saved as an empty file `locked` in the runtime directory, so it survives `stop`, `restart` and reboots, and only a successful `op-agent unlock` clears it.
+- `op-agent lock` (or `op signout`) stops running operations, signs out the session and refuses requests. The lock is saved in the runtime directory, so it survives `stop`, `restart` and reboots, and only a successful `op-agent unlock` clears it. With a single account it is an empty file `locked`, as in earlier versions. With several, it is `locks.json`, which holds the user IDs from `op account list` of the accounts locked; when the IDs cannot be found, the lock is saved as `locked`, which locks every account.
 - With the Windows backend, locking the agent does not lock the 1Password app; lock the app to revoke its authorization.
 - With the Windows backend, the app asks for approval again after its idle limit, after the agent restarts and after the terminal that started the agent is closed. Later requests share the new approval.
 - The Linux session is not kept across agent restarts; the next request signs in again.

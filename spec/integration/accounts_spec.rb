@@ -13,6 +13,8 @@ RSpec.describe "several accounts", :integration do
   after { env.cleanup }
 
   before do
+    other = { "shorthand" => "other", "email" => "me@example.org", "user_uuid" => "OTHERUSER1" }
+    env.write_fake("accounts.json", JSON.generate([TestEnv::ACCOUNT, other]))
     output, status = env.op_on_terminal("unlock", bin: TestEnv::BIN_AGENT)
     raise output unless status.success?
   end
@@ -35,5 +37,7 @@ RSpec.describe "several accounts", :integration do
     expect(env.agent("lock")[0]).to eq("op-agent: locked\n")
     expect(env.read_fake("calls").lines.grep(/^signout /)).to eq(["signout --account testaccount\n"])
     expect(env.agent("status")[0]).to include("state: locked")
+    locks = JSON.parse(File.read(File.join(env.runtime_dir, "locks.json")))
+    expect(locks["locked_accounts"]).to eq(%w[OTHERUSER1 TESTUSER1])
   end
 end

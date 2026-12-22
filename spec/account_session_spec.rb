@@ -9,8 +9,7 @@ RSpec.describe OpAgent::AccountSession do
                                          { "label" => "job", "account" => "work" }] })
   end
   let(:registry) do
-    OpAgent::AccountRegistry.build(config: config, marker: OpAgent::LockMarker.new(dir),
-                                   logger: OpAgent::Log.new(StringIO.new))
+    OpAgent::AccountRegistry.build(config: config, logger: OpAgent::Log.new(StringIO.new))
   end
   let(:personal) { registry.each.find { |s| s.account.label == "personal" } }
   let(:job) { registry.each.find { |s| s.account.label == "job" } }
@@ -25,16 +24,27 @@ RSpec.describe OpAgent::AccountSession do
     e.code
   end
 
-  it "starts locked when the marker exists" do
-    OpAgent::LockMarker.new(dir).create!
-    personal.restore_lock_state
-    expect(personal).to be_locked
-  end
-
   it "is locked apart from the other accounts" do
-    personal.lock
+    personal.mark_locked
+    personal.release
     expect([personal.status["state"], job.status["state"]]).to eq(%w[locked ready])
     expect(run(personal)).to eq("LOCKED")
     expect(run(job)).to be_success
+  end
+
+  it "discards the new credentials when the search for the IDs is cancelled" do
+    backend = instance_double(OpAgent::Backends::Windows, unlock: nil, lock: [])
+    locks = instance_double(OpAgent::AccountLocks)
+    allow(locks).to receive(:identities).and_raise(OpAgent::AgentError.new("CANCELLED", "cancelled"))
+    session = described_class.new(config: config, account: config.default_account, backend: backend,
+                                  runner: OpAgent::ProcessRunner.new(max_output: 1024), locks: locks,
+                                  logger: OpAgent::Log.new(StringIO.new))
+    session.restore(locked: true)
+    context = ->(cancelled) { instance_double(OpAgent::AuthContext, cancelled: cancelled) }
+    expect { session.unlock(build_context: context) }.to raise_error(OpAgent::AgentError) { |e|
+      expect(e.code).to eq("CANCELLED")
+    }
+    expect(session).to be_locked
+    expect(backend).to have_received(:lock)
   end
 end
