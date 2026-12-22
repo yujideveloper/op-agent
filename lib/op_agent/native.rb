@@ -110,8 +110,11 @@ module OpAgent
             ".popsection\n"
           );
 
-          extern const char op_agent_auth_error_rules[];
-          extern const char op_agent_completion_bash[];
+          /* Hidden, so that the code takes their addresses directly. Through
+             the GOT, which arm64 goes by otherwise, a local label turns into
+             the start of the section, that is the first file. */
+          extern const char op_agent_auth_error_rules[] __attribute__((visibility("hidden")));
+          extern const char op_agent_completion_bash[] __attribute__((visibility("hidden")));
 
           const char *op_agent_embedded_auth_error_rules(void) { return op_agent_auth_error_rules; }
           const char *op_agent_embedded_completion_bash(void) { return op_agent_completion_bash; }
