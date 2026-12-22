@@ -5,8 +5,8 @@ module OpAgent
     # The official Linux CLI with manual (password) sign-in.
     #
     # The agent keeps the session token in memory and passes it only to
-    # CLI children, through the session variable named in the
-    # configuration. The token never appears in argv.
+    # CLI children, through the session variable configured for the
+    # account. The token never appears in argv.
     class Linux
       include Common
 
@@ -14,8 +14,9 @@ module OpAgent
       EXPIRED_MESSAGE = "the 1Password session is no longer valid; run `op-agent unlock` in a terminal"
       UNKNOWN_FAILURE_HINT = "if this is an authentication error, run `op-agent unlock` to sign in again"
 
-      def initialize(config:, runner:, classifier:)
+      def initialize(config:, account:, runner:, classifier:)
         @config = config
+        @account = account
         @runner = runner
         @classifier = classifier
         @token = nil
@@ -33,7 +34,7 @@ module OpAgent
       def ensure_authorized(context:)
         return if @token
 
-        @token = context.request_token(account: @config.account)
+        @token = context.request_token(account: @account.account)
       end
 
       def execute(operation, context:)
@@ -52,7 +53,7 @@ module OpAgent
           return if probe.success?
         end
         @token = nil
-        @token = context.request_token(account: @config.account)
+        @token = context.request_token(account: @account.account)
         nil
       end
 
@@ -61,8 +62,8 @@ module OpAgent
         @token = nil
         return [] unless token
 
-        result = @runner.run([@config.executable, "signout", "--account", @config.account],
-                             env: base_env.merge(@config.session_env => token), timeout: SIGNOUT_TIMEOUT)
+        result = @runner.run([@config.executable, "signout", "--account", @account.account],
+                             env: base_env.merge(@account.session_env => token), timeout: SIGNOUT_TIMEOUT)
         result.success? ? [] : ["official signout failed (exit #{result.exit_code}); the session expires on its own"]
       rescue ProcessRunner::Error => e
         ["official signout failed (#{e.message}); the session expires on its own"]
@@ -91,7 +92,7 @@ module OpAgent
       end
 
       def session_env
-        base_env.merge(@config.session_env => @token)
+        base_env.merge(@account.session_env => @token)
       end
 
       def cli_version(context)

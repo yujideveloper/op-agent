@@ -138,6 +138,8 @@ class TestEnv
       "command_timeout" => 10, "auth_timeout" => 10, "request_timeout" => 3, "start_timeout" => 10
     }
     settings["session_env"] = SESSION_ENV if backend == "linux"
+    # Accounts take the place of the single account at the top level.
+    settings = settings.except("account", "session_env") if overrides.key?("accounts")
     @config_path = File.join(root, "config.yml")
     File.write(config_path, YAML.dump(settings.merge(overrides)))
     File.chmod(0o600, config_path)

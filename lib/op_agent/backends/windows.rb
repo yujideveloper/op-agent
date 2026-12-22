@@ -15,8 +15,9 @@ module OpAgent
     class Windows
       include Common
 
-      def initialize(config:, runner:)
+      def initialize(config:, account:, runner:)
         @config = config
+        @account = account
         @runner = runner
       end
 

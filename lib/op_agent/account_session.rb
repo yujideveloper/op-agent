@@ -1,8 +1,10 @@
 # frozen_string_literal: true
 
 module OpAgent
-  # The account an agent serves: its backend and the processes the backend
-  # runs, the lock state and the sign-in in progress.
+  # One account the agent serves: its backend and the processes the
+  # backend runs, the lock state and the sign-in in progress. Accounts
+  # share nothing of these, so that one is locked, signs in or runs
+  # without holding up another.
   #
   # Operations that reach the backend (execute, resolve, unlock) take a
   # single slot, so at most one runs at a time and at most one
@@ -13,8 +15,11 @@ module OpAgent
   # sign in, the caller passes a lambda that builds the AuthContext for
   # the client from the cancellation check the session gives it.
   class AccountSession
-    def initialize(config:, backend:, runner:, marker:, logger:)
+    attr_reader :account
+
+    def initialize(config:, account:, backend:, runner:, marker:, logger:)
       @config = config
+      @account = account
       @backend = backend
       @runner = runner
       @marker = marker
@@ -27,7 +32,6 @@ module OpAgent
       @marker_error = nil
       @challenge = nil
       @stopping = false
-      @account_matcher = AccountMatcher.new(config: config, backend: backend)
     end
 
     def restore_lock_state
@@ -44,10 +48,6 @@ module OpAgent
     # Refuses new operations from now on.
     def stop!
       @stopping = true
-    end
-
-    def verify_account!(name)
-      @account_matcher.verify!(name)
     end
 
     # Runs the operations in the slot, stopping at the first that fails,
@@ -94,7 +94,7 @@ module OpAgent
           e.message
         end
       end
-      @logger.info("state: locked")
+      @logger.info("state: locked (#{@account.label})")
       warnings = release_backend
       if persist_error
         raise AgentError.new("PERSIST_FAILED",
@@ -132,7 +132,7 @@ module OpAgent
 
         @challenge = challenge
       end
-      @logger.info("state: authenticating")
+      @logger.info("state: authenticating (#{@account.label})")
     end
 
     def unregister_challenge(challenge)
@@ -178,7 +178,7 @@ module OpAgent
         @marker.remove!
         @locked = false
       end
-      @logger.info("state: unlocked")
+      @logger.info("state: unlocked (#{@account.label})")
     rescue InsecurePathError, SystemCallError
       @backend.lock.each { |w| @logger.warn(w) }
       raise AgentError.new("PERSIST_FAILED",

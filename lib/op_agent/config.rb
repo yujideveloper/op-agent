@@ -8,7 +8,19 @@ module OpAgent
   #
   # Only a fixed set of keys and scalar types is accepted. The file never
   # holds credentials.
+  #
+  # The accounts the agent serves are either listed under +accounts+, each
+  # with a label of the user's choosing, or given as the single +account+
+  # and +session_env+ at the top level, as before; that form becomes one
+  # account. With several accounts, +default_account+ names the one a
+  # client gets when it does not choose. +accounts+ is a list rather than
+  # a mapping by label, as YAML loading lets a repeated key replace the
+  # first silently, and a label must not name two accounts.
   class Config
+    # +account+ is what the official CLI takes for --account; it is nil
+    # only for the windows backend's single account given without one.
+    AccountConfig = Data.define(:label, :account, :session_env)
+
     BACKENDS = %w[linux windows].freeze
     SESSION_ENV_PATTERN = /\AOP_SESSION(?:_[A-Za-z0-9_]+)?\z/
     ACCOUNT_PATTERN = /\A[^\s\-\x00-\x1f][^\s\x00-\x1f]*\z/
@@ -23,11 +35,15 @@ module OpAgent
     }.freeze
 
     KEYS = %w[
-      backend executable account session_env runtime_dir log_file
+      backend executable account session_env accounts default_account runtime_dir log_file
       command_timeout auth_timeout request_timeout start_timeout max_frame_size
     ].freeze
+    ACCOUNT_KEYS = %w[account session_env].freeze
+    LISTED_ACCOUNT_KEYS = %w[label account session_env].freeze
+    # The label of a single account given at the top level without one.
+    UNNAMED_LABEL = "default"
 
-    attr_reader :path, :backend, :executable, :account, :session_env, :runtime_dir, :log_file,
+    attr_reader :path, :backend, :executable, :accounts, :default_account, :runtime_dir, :log_file,
                 :command_timeout, :auth_timeout, :request_timeout, :start_timeout, :max_frame_size
 
     # The configuration file path. OP_AGENT_CONFIG overrides the default
@@ -81,8 +97,8 @@ module OpAgent
       values = DEFAULTS.merge(data)
       @backend = fetch_backend(values)
       @executable = fetch_absolute_path(values, "executable", required: true)
-      @account = fetch_account(values)
-      @session_env = fetch_session_env(values)
+      @accounts = fetch_accounts(data)
+      @default_account = fetch_default_account(data)
       @runtime_dir = fetch_absolute_path(values, "runtime_dir") || File.join(self.class.default_state_dir, "run")
       verify_socket_path!
       @log_file = fetch_absolute_path(values, "log_file") || File.join(File.dirname(@runtime_dir), "agent.log")
@@ -139,28 +155,101 @@ module OpAgent
       raise ConfigError, "backend must be one of: #{BACKENDS.join(", ")}"
     end
 
-    def fetch_account(values)
-      account = values["account"]
+    def fetch_accounts(data)
+      return [top_level_account(data)].freeze unless data.key?("accounts")
+
+      mixed = ACCOUNT_KEYS.select { |key| data.key?(key) }
+      unless mixed.empty?
+        raise ConfigError, "#{mixed.join(" and ")} cannot be combined with accounts; set them under each account"
+      end
+
+      entries = data["accounts"]
+      raise ConfigError, "accounts must be a non-empty list" unless entries.is_a?(Array) && !entries.empty?
+
+      accounts = entries.each_with_index.map { |entry, index| listed_account(entry, index) }
+      verify_distinct!(accounts)
+      accounts.freeze
+    end
+
+    # The account given at the top level, as before accounts existed.
+    def top_level_account(data)
+      account = fetch_account(data["account"], "account", required: @backend == "linux")
+      session_env = fetch_session_env(data["session_env"], "session_env", required: @backend == "linux")
+      AccountConfig.new(label: account || UNNAMED_LABEL, account: account, session_env: session_env)
+    end
+
+    def listed_account(entry, index)
+      key = "accounts[#{index}]"
+      raise ConfigError, "#{key} must be a mapping" unless entry.is_a?(Hash)
+
+      unknown = entry.keys - LISTED_ACCOUNT_KEYS
+      raise ConfigError, "unknown keys in #{key}: #{unknown.join(", ")}" unless unknown.empty?
+
+      label = entry["label"]
+      unless label.is_a?(String) && label.match?(ACCOUNT_PATTERN)
+        raise ConfigError, "#{key}.label must be a non-empty string without spaces that does not start with '-'"
+      end
+      if @backend == "windows" && entry.key?("session_env")
+        raise ConfigError, "#{key}.session_env is only for the linux backend"
+      end
+
+      AccountConfig.new(label: label,
+                        account: fetch_account(entry["account"], "#{key}.account", required: true),
+                        session_env: fetch_session_env(entry["session_env"], "#{key}.session_env",
+                                                       required: @backend == "linux"))
+    end
+
+    # Labels, accounts and session variables are each used once, and a label
+    # that is another account's identifier would name two accounts.
+    def verify_distinct!(accounts)
+      verify_once!(accounts.map(&:label)) { |label| "label #{label} is used more than once" }
+      verify_once!(accounts.map(&:account)) { |account| "account #{account} is listed more than once" }
+      verify_once!(accounts.filter_map(&:session_env)) { |name| "session_env #{name} is used by more than one account" }
+      accounts.each do |listed|
+        other = accounts.find { |a| a.account == listed.label && !a.equal?(listed) }
+        raise ConfigError, "label #{listed.label} is the account of #{other.label}" if other
+      end
+    end
+
+    # Raises with the message the block builds from a value given twice.
+    def verify_once!(values)
+      duplicate = values.tally.find { |_, count| count > 1 }
+      raise ConfigError, yield(duplicate.first) if duplicate
+    end
+
+    def fetch_default_account(data)
+      label = data["default_account"]
+      if label.nil?
+        raise ConfigError, "default_account is required with several accounts" if @accounts.size > 1
+
+        return @accounts.first
+      end
+      raise ConfigError, "default_account needs accounts" unless data.key?("accounts")
+
+      @accounts.find { |a| a.label == label } or
+        raise ConfigError, "default_account must be one of: #{@accounts.map(&:label).join(", ")}"
+    end
+
+    def fetch_account(account, key, required:)
       if account.nil?
-        raise ConfigError, "account is required for the linux backend" if @backend == "linux"
+        raise ConfigError, "#{key} is required for the #{@backend} backend" if required
 
         return nil
       end
       return account if account.is_a?(String) && account.match?(ACCOUNT_PATTERN)
 
-      raise ConfigError, "account must be a non-empty string without spaces that does not start with '-'"
+      raise ConfigError, "#{key} must be a non-empty string without spaces that does not start with '-'"
     end
 
-    def fetch_session_env(values)
-      name = values["session_env"]
+    def fetch_session_env(name, key, required:)
       if name.nil?
-        return nil unless @backend == "linux"
+        return nil unless required
 
-        raise ConfigError, "session_env is required for the linux backend (see README: Session variable)"
+        raise ConfigError, "#{key} is required for the linux backend (see README: Session variable)"
       end
       return name if name.is_a?(String) && name.match?(SESSION_ENV_PATTERN)
 
-      raise ConfigError, "session_env must be OP_SESSION or OP_SESSION_<identifier>"
+      raise ConfigError, "#{key} must be OP_SESSION or OP_SESSION_<identifier>"
     end
 
     def fetch_absolute_path(values, key, required: false)

@@ -8,14 +8,11 @@ RSpec.describe OpAgent::Agent do
     OpAgent::Config.new({ "backend" => "windows", "executable" => "/bin/true", "runtime_dir" => dir,
                           "request_timeout" => 1 })
   end
-  let(:runner) { OpAgent::ProcessRunner.new(max_output: 1024) }
   let(:log) { StringIO.new }
   let(:agent) do
     logger = OpAgent::Log.new(log)
-    session = OpAgent::AccountSession.new(config: config,
-                                          backend: OpAgent::Backends::Windows.new(config: config, runner: runner),
-                                          runner: runner, marker: OpAgent::LockMarker.new(dir), logger: logger)
-    described_class.new(config: config, session: session, logger: logger)
+    registry = OpAgent::AccountRegistry.build(config: config, marker: OpAgent::LockMarker.new(dir), logger: logger)
+    described_class.new(config: config, registry: registry, logger: logger)
   end
   let(:pair) { UNIXSocket.pair }
 
@@ -45,5 +42,35 @@ RSpec.describe OpAgent::Agent do
     agent.send(:handle_connection, server_side)
     response = OpAgent::Protocol.read(client_side, max_size: 1024, timeout: 1)
     expect(response).to include("type" => "status_result", "state" => "ready", "authorization" => "external")
+  end
+
+  context "with several accounts" do
+    let(:config) do
+      OpAgent::Config.new({ "backend" => "windows", "executable" => "/bin/true", "runtime_dir" => dir,
+                            "request_timeout" => 1, "default_account" => "personal",
+                            "accounts" => [{ "label" => "personal", "account" => "home" },
+                                           { "label" => "job", "account" => "work" }] })
+    end
+
+    def call(request)
+      server_side, client_side = UNIXSocket.pair
+      OpAgent::Protocol.write(client_side, request.merge("id" => "a"), max_size: 1024, timeout: 1)
+      agent.send(:handle_connection, server_side)
+      OpAgent::Protocol.read(client_side, max_size: 1024 * 1024, timeout: 1)
+    ensure
+      client_side&.close
+    end
+
+    it "takes --account only for the default account" do
+      expect(call({ "type" => "check_account", "account" => "home" })).to include("type" => "ok")
+      expect(call({ "type" => "check_account", "account" => "work" }))
+        .to include("code" => "ACCOUNT_MISMATCH",
+                    "message" => /configured as job, but only the default account personal/)
+    end
+
+    it "locks every account" do
+      expect(call({ "type" => "lock" })).to include("type" => "ok")
+      expect(agent.instance_variable_get(:@registry).each.map(&:locked?)).to eq([true, true])
+    end
   end
 end

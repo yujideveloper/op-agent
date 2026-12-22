@@ -198,10 +198,8 @@ module OpAgent
     end
 
     def run_agent(server, logger, _lock_file)
-      runner = ProcessRunner.new(max_output: config.max_frame_size / 2)
-      backend = Backends.build(config: config, runner: runner)
-      session = AccountSession.new(config: config, backend: backend, runner: runner, marker: marker, logger: logger)
-      agent = Agent.new(config: config, session: session, logger: logger)
+      registry = AccountRegistry.build(config: config, marker: marker, logger: logger)
+      agent = Agent.new(config: config, registry: registry, logger: logger)
       %w[TERM INT HUP].each { |sig| trap(sig) { agent.request_shutdown } }
       socket_inode = File.lstat(config.socket_path).ino
       @serving = true

@@ -10,7 +10,10 @@ RSpec.describe OpAgent::Backends::Linux do
     OpAgent::AuthErrorClassifier::Rule.new(cli_version: "9.9.9", exit_code: 1, stderr: /\Aexpired\n\z/,
                                            kind: :session_expired)
   end
-  let(:backend) { described_class.new(config: config, runner: runner, classifier: OpAgent::AuthErrorClassifier.new([rule])) }
+  let(:backend) do
+    described_class.new(config: config, account: config.default_account, runner: runner,
+                        classifier: OpAgent::AuthErrorClassifier.new([rule]))
+  end
   let(:context) do
     instance_double(OpAgent::AuthContext, interactive?: true, cancelled: -> { false })
   end

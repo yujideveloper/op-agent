@@ -5,14 +5,18 @@ require "securerandom"
 
 module OpAgent
   # The long-running agent: accepts IPC connections and hands each request
-  # to the session of the account it serves, which serializes backend
+  # to the session of the account it is for, which serializes backend
   # operations and owns the lock state.
+  #
+  # Requests do not name an account yet: operations go to the default
+  # account, which --account may only confirm, and a lock is for every
+  # account.
   #
   # Each connection is handled in its own thread.
   class Agent
-    def initialize(config:, session:, logger:)
+    def initialize(config:, registry:, logger:)
       @config = config
-      @session = session
+      @registry = registry
       @logger = logger
       @handlers = []
       @wakeup_r, @wakeup_w = IO.pipe
@@ -20,8 +24,8 @@ module OpAgent
 
     # Serves connections until #request_shutdown is called.
     def serve(server)
-      @session.restore_lock_state
-      @logger.info("agent started (backend=#{@session.backend_name}, locked=#{@session.locked?})")
+      @registry.each(&:restore_lock_state)
+      @logger.info("agent started (backend=#{@registry.backend_name}, locked=#{@registry.default.locked?})")
       accept_loop(server)
     ensure
       shutdown
@@ -48,7 +52,7 @@ module OpAgent
     end
 
     def shutdown
-      @session.shutdown
+      @registry.shutdown
       @handlers.each { |t| t.join(1) }
       @logger.info("agent stopped")
     end
@@ -98,7 +102,9 @@ module OpAgent
 
       stdin = operation_spec["stdin_b64"] && Protocol.decode_bytes(operation_spec["stdin_b64"])
       operation = CommandPolicy.build(operation_spec["command"], operation_spec["args"], stdin: stdin)
-      @session.execute([operation], auth: operation.auth?, build_context: context_for(socket, request)) do |executions|
+      session = @registry.default
+      session.execute([operation], auth: operation.auth?,
+                                   build_context: context_for(session, socket, request)) do |executions|
         reply(socket, request, result_frame(executions.first))
       end
     end
@@ -112,43 +118,55 @@ module OpAgent
       end
 
       operations = references.map { |ref| CommandPolicy.build("read", ["--no-newline", ref]) }
-      @session.execute(operations, auth: true, build_context: context_for(socket, request)) do |executions|
+      session = @registry.default
+      session.execute(operations, auth: true, build_context: context_for(session, socket, request)) do |executions|
         reply(socket, request, resolve_frame(executions))
       end
     end
 
+    # A request without a name is malformed here, unlike in resolution,
+    # where it means the default account.
     def handle_check_account(socket, request)
-      @session.verify_account!(request["account"])
+      name = request["account"]
+      raise AgentError.new("INVALID_REQUEST", "account must be a non-empty string") if name.nil?
+
+      session = @registry.session_for(name)
+      unless session.equal?(@registry.default)
+        raise AgentError.new("ACCOUNT_MISMATCH",
+                             "account #{name} is configured as #{session.account.label}, but only the default " \
+                             "account #{@registry.default.account.label} can be used yet")
+      end
       reply(socket, request, { "type" => "ok", "warnings" => [] })
     end
 
     def handle_unlock(socket, request)
-      @session.unlock(build_context: context_for(socket, request))
+      session = @registry.default
+      session.unlock(build_context: context_for(session, socket, request))
       reply(socket, request, { "type" => "ok", "warnings" => [] })
     end
 
     def handle_lock(socket, request)
-      reply(socket, request, { "type" => "ok", "warnings" => @session.lock })
+      reply(socket, request, { "type" => "ok", "warnings" => @registry.lock })
     end
 
     def handle_stop(socket, request)
       reply(socket, request, { "type" => "ok", "warnings" => [] })
-      @session.stop!
+      @registry.stop!
       request_shutdown
     end
 
-    # Builds the context through which an operation signs in with this
-    # client, from the session's cancellation check.
-    def context_for(socket, request)
+    # Builds the context through which an operation of +session+ signs in
+    # with this client, from the session's cancellation check.
+    def context_for(session, socket, request)
       lambda do |cancelled|
-        AuthContext.new(session: @session, socket: socket, request: request, cancelled: cancelled,
+        AuthContext.new(session: session, socket: socket, request: request, cancelled: cancelled,
                         config: @config, interactive: request["interactive"] == true)
       end
     end
 
     def status_frame
-      { "type" => "status_result", "pid" => Process.pid, "backend" => @session.backend_name,
-        "agent_version" => VERSION }.merge(@session.status)
+      { "type" => "status_result", "pid" => Process.pid, "backend" => @registry.backend_name,
+        "agent_version" => VERSION }.merge(@registry.default.status)
     end
 
     # All values, or the result of the first reference that failed.
