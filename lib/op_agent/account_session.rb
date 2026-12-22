@@ -8,9 +8,11 @@ module OpAgent
   # single slot, so at most one runs at a time and at most one
   # authentication is in progress. status and lock do not wait for the
   # slot.
+  #
+  # The session does not talk to clients. Where an operation may need to
+  # sign in, the caller passes a lambda that builds the AuthContext for
+  # the client from the cancellation check the session gives it.
   class AccountSession
-    attr_reader :backend, :marker_error
-
     def initialize(config:, backend:, runner:, marker:, logger:)
       @config = config
       @backend = backend
@@ -37,6 +39,8 @@ module OpAgent
 
     def locked? = @locked
 
+    def backend_name = @backend.name
+
     # Refuses new operations from now on.
     def stop!
       @stopping = true
@@ -46,44 +50,27 @@ module OpAgent
       @account_matcher.verify!(name)
     end
 
-    def new_context(socket, request, epoch: nil)
-      epoch ||= @state_mutex.synchronize { @lock_epoch }
-      cancelled = if request["type"] == "unlock"
-                    -> { @stopping || @lock_epoch != epoch }
-                  else
-                    -> { @stopping || @locked || @lock_epoch != epoch }
-                  end
-      AuthContext.new(session: self, socket: socket, request: request, cancelled: cancelled,
-                      config: @config, interactive: request["interactive"] == true)
-    end
-
-    def with_slot(context, auth:)
-      check_available!(auth: auth)
-      acquire_slot!(context)
-      begin
-        check_available!(auth: auth)
-        yield
-      ensure
-        @slot << :slot
+    # Runs the operations in the slot, stopping at the first that fails,
+    # and yields their executions there unless a lock or shutdown came
+    # meanwhile: a lock completes only after the caller has answered.
+    def execute(operations, auth:, build_context:)
+      context = build_context.call(cancellation(current_epoch, unlock: false))
+      with_slot(context, auth: auth) do
+        executions = []
+        operations.each do |operation|
+          executions << @backend.execute(operation, context: context)
+          break unless executions.last.result.success?
+        end
+        check_not_cancelled!(context)
+        yield executions
       end
     end
 
-    def execute(operation, context:)
-      @backend.execute(operation, context: context)
-    end
-
-    # Raises if a lock or shutdown came while the operation ran, so that its
-    # result is not answered.
-    def check_not_cancelled!(context)
-      raise AgentError.new("LOCKED", locked_message) if context.cancelled.call && @locked
-      raise AgentError.new("SHUTTING_DOWN", "the agent is shutting down") if context.cancelled.call
-    end
-
-    def unlock(socket, request)
+    def unlock(build_context:)
       raise AgentError.new("LOCK_MARKER_INVALID", marker_error_message) if @marker_error
 
-      epoch = @state_mutex.synchronize { @lock_epoch }
-      context = new_context(socket, request, epoch: epoch)
+      epoch = current_epoch
+      context = build_context.call(cancellation(epoch, unlock: true))
       acquire_slot!(context)
       begin
         was_locked = @locked
@@ -129,12 +116,13 @@ module OpAgent
 
     # The account's part of the status frame.
     def status
+      backend_status = @backend.status
       state = if @marker_error then "invalid_lock_marker"
               elsif @locked then "locked"
               elsif @challenge then "authenticating"
-              else @backend.status.fetch("authorization") == "authorized" ? "authorized" : "ready"
+              else backend_status.fetch("authorization") == "authorized" ? "authorized" : "ready"
               end
-      { "state" => state, "locked" => @locked, "lock_marker_error" => @marker_error }
+      { "state" => state, "locked" => @locked, "lock_marker_error" => @marker_error }.merge(backend_status)
     end
 
     # Challenge bookkeeping, used by AuthContext.
@@ -152,6 +140,36 @@ module OpAgent
     end
 
     private
+
+    def current_epoch = @state_mutex.synchronize { @lock_epoch }
+
+    # Whether an operation that started at the epoch is to stop: a lock
+    # stops an unlock only by coming after it started.
+    def cancellation(epoch, unlock:)
+      if unlock
+        -> { @stopping || @lock_epoch != epoch }
+      else
+        -> { @stopping || @locked || @lock_epoch != epoch }
+      end
+    end
+
+    def with_slot(context, auth:)
+      check_available!(auth: auth)
+      acquire_slot!(context)
+      begin
+        check_available!(auth: auth)
+        yield
+      ensure
+        @slot << :slot
+      end
+    end
+
+    # Raises if a lock or shutdown came while the operation ran, so that its
+    # result is not answered.
+    def check_not_cancelled!(context)
+      raise AgentError.new("LOCKED", locked_message) if context.cancelled.call && @locked
+      raise AgentError.new("SHUTTING_DOWN", "the agent is shutting down") if context.cancelled.call
+    end
 
     def finish_unlock(epoch)
       @state_mutex.synchronize do

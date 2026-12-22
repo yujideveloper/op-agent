@@ -21,7 +21,7 @@ module OpAgent
     # Serves connections until #request_shutdown is called.
     def serve(server)
       @session.restore_lock_state
-      @logger.info("agent started (backend=#{@session.backend.name}, locked=#{@session.locked?})")
+      @logger.info("agent started (backend=#{@session.backend_name}, locked=#{@session.locked?})")
       accept_loop(server)
     ensure
       shutdown
@@ -98,10 +98,8 @@ module OpAgent
 
       stdin = operation_spec["stdin_b64"] && Protocol.decode_bytes(operation_spec["stdin_b64"])
       operation = CommandPolicy.build(operation_spec["command"], operation_spec["args"], stdin: stdin)
-      context = @session.new_context(socket, request)
-      @session.with_slot(context, auth: operation.auth?) do
-        execution = @session.execute(operation, context: context)
-        respond_unless_cancelled(socket, request, context, result_frame(execution))
+      @session.execute([operation], auth: operation.auth?, build_context: context_for(socket, request)) do |executions|
+        reply(socket, request, result_frame(executions.first))
       end
     end
 
@@ -114,18 +112,8 @@ module OpAgent
       end
 
       operations = references.map { |ref| CommandPolicy.build("read", ["--no-newline", ref]) }
-      context = @session.new_context(socket, request)
-      @session.with_slot(context, auth: true) do
-        values = operations.each_with_index.map do |operation, index|
-          execution = @session.execute(operation, context: context)
-          unless execution.result.success?
-            return respond_unless_cancelled(socket, request, context,
-                                            result_frame(execution).merge("failed_index" => index))
-          end
-
-          Protocol.encode_bytes(execution.result.stdout)
-        end
-        respond_unless_cancelled(socket, request, context, { "type" => "resolved", "values_b64" => values })
+      @session.execute(operations, auth: true, build_context: context_for(socket, request)) do |executions|
+        reply(socket, request, resolve_frame(executions))
       end
     end
 
@@ -135,7 +123,7 @@ module OpAgent
     end
 
     def handle_unlock(socket, request)
-      @session.unlock(socket, request)
+      @session.unlock(build_context: context_for(socket, request))
       reply(socket, request, { "type" => "ok", "warnings" => [] })
     end
 
@@ -149,15 +137,26 @@ module OpAgent
       request_shutdown
     end
 
-    def respond_unless_cancelled(socket, request, context, frame)
-      @session.check_not_cancelled!(context)
-      reply(socket, request, frame)
+    # Builds the context through which an operation signs in with this
+    # client, from the session's cancellation check.
+    def context_for(socket, request)
+      lambda do |cancelled|
+        AuthContext.new(session: @session, socket: socket, request: request, cancelled: cancelled,
+                        config: @config, interactive: request["interactive"] == true)
+      end
     end
 
     def status_frame
-      backend = @session.backend
-      { "type" => "status_result", "pid" => Process.pid, "backend" => backend.name }
-        .merge(@session.status).merge("agent_version" => VERSION).merge(backend.status)
+      { "type" => "status_result", "pid" => Process.pid, "backend" => @session.backend_name,
+        "agent_version" => VERSION }.merge(@session.status)
+    end
+
+    # All values, or the result of the first reference that failed.
+    def resolve_frame(executions)
+      failed = executions.last
+      return result_frame(failed).merge("failed_index" => executions.size - 1) unless failed.result.success?
+
+      { "type" => "resolved", "values_b64" => executions.map { |e| Protocol.encode_bytes(e.result.stdout) } }
     end
 
     def result_frame(execution)
