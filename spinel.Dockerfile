@@ -11,8 +11,8 @@
 FROM ruby:4.0-slim-bookworm@sha256:dc55d62d20a2260a19b16a2a74d12ee2adff854401b132ed3e4d44b15f0d1662 AS spinel
 
 # script/update-spinel rewrites both from a release.
-ARG SPINEL_VERSION=2026.11.29
-ARG SPINEL_SHA256=f596b6ffeac0dc0bca79830288774e0faa8102af7b8bb9723055ecb3c0647f8f
+ARG SPINEL_VERSION=2026.12.22.1
+ARG SPINEL_SHA256=25275d5aa3a71d3e6bee31b15479a54b2de46ad42e839c0ff033ce3a70b4d8ac
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends build-essential ca-certificates curl procps xz-utils \
