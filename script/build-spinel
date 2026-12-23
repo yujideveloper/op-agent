@@ -8,11 +8,15 @@
 # SPINEL names the compiler; the default is spinel on PATH.
 set -eu
 
-root=$(cd "$(dirname "$0")/.." && pwd)
+root=$(cd "$(dirname "$0")/.." && pwd -P)
 out=${1:-"$root/tmp/spinel"}
 spinel=${SPINEL:-spinel}
 
 mkdir -p "$out"
 for name in op op-agent; do
-  "$spinel" "$root/bin/$name" -o "$out/$name"
+  # The binary carries the data files that OpAgent::Native reads: the
+  # source tree is not there when it runs.
+  "$spinel" "$root/bin/$name" -o "$out/$name" \
+    --embed-file="$root/lib/op_agent/auth_error_rules.yml" \
+    --embed-file="$root/lib/op_agent/completion.bash"
 done

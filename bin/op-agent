@@ -3,4 +3,4 @@
 
 require_relative "../lib/op_agent"
 
-exit(OpAgent::Native.main { OpAgent::Cli::AgentCommand.new.call(ARGV) })
+exit OpAgent::Cli::AgentCommand.new.call(ARGV)

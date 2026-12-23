@@ -233,7 +233,6 @@ tar -xzf op-agent-spinel-linux-x86_64.tar.gz
 Known differences from running on CRuby:
 
 - Ctrl-C prints `Interrupt (Interrupt)` instead of a backtrace. The exit status is the same.
-- Writing to a pipe whose reader has gone does not fail: the output is dropped and the command exits as if it succeeded, where CRuby reports `Broken pipe` and exits with 1.
 
 ## License
 
