@@ -35,6 +35,21 @@ RSpec.describe "several accounts", :integration do
     JSON.parse(File.read(File.join(env.runtime_dir, "locks.json")))["locked_accounts"]
   end
 
+  it "are written to the configuration by init" do
+    path = File.join(env.root, "init.yml")
+    stdout, stderr, status = env.agent("init", "--backend", "linux", "--executable", env.executable,
+                                       "--account", "personal=testaccount", "--account", "work=me@example.org",
+                                       "--default-account", "personal", extra_env: { "OP_AGENT_CONFIG" => path })
+    expect([status.exitstatus, stderr, stdout]).to match([0, "", /Accounts: personal \(default\), work$/])
+    expect(YAML.safe_load_file(path)).to eq(
+      "backend" => "linux", "executable" => env.executable, "default_account" => "personal",
+      "accounts" => [
+        { "label" => "personal", "account" => "TESTUSER1", "session_env" => "OP_SESSION_TESTUSER1" },
+        { "label" => "work", "account" => "OTHERUSER1", "session_env" => "OP_SESSION_OTHERUSER1" }
+      ]
+    )
+  end
+
   it "signs in to each account on its own" do
     expect(unlock).to include("sign in to 1Password account personal (testaccount)", "op-agent: unlocked personal")
     expect(states).to eq([%w[personal * authorized], %w[work ready]])

@@ -7,7 +7,9 @@ module OpAgent
   # The options come from CommandPolicy and the wrapper's own options, so
   # the script offers only what the wrapper accepts. Vault and item names
   # are not completed: that would need the agent and could ask for
-  # authorization while typing.
+  # authorization while typing. The labels of the configured accounts are:
+  # the script gets them from `op-agent completion labels`, which only
+  # reads the configuration.
   module Completion
     SHELLS = %w[bash].freeze
 
@@ -20,9 +22,10 @@ module OpAgent
 
     OP_COMMANDS = %w[read item vault inject run signin signout --account --version --help].freeze
     AGENT_COMMANDS = %w[start serve status unlock lock stop restart version help init completion].freeze
-    INIT_OPTIONS = %w[--backend --executable --account --force].freeze
+    ACCOUNT_COMMANDS = %w[status unlock lock].freeze
+    INIT_OPTIONS = %w[--backend --executable --account --default-account --force].freeze
     FILE_OPTIONS = %w[-o --out-file -i --in-file --env-file --executable].freeze
-    VALUE_OPTIONS = %w[--file-mode --vault --fields --categories --tags --account].freeze
+    VALUE_OPTIONS = %w[--file-mode --vault --fields --categories --tags].freeze
 
     module_function
 
@@ -30,6 +33,16 @@ module OpAgent
       raise UsageError, "unsupported shell: #{shell} (supported: #{SHELLS.join(", ")})" unless SHELLS.include?(shell)
 
       bash
+    end
+
+    # The labels to complete --account with, one per line; none while the
+    # configuration cannot be used, as an error would land in the command
+    # line being typed. The single account configured without a name has a
+    # label that names nothing.
+    def labels
+      Config.load.accounts.select(&:account).map { |account| "#{account.label}\n" }.join
+    rescue ConfigError
+      ""
     end
 
     # inject and run parse their own options and refuse the global flags,
@@ -51,6 +64,7 @@ module OpAgent
         "OP_CASES" => cases, "FORMATS" => CommandPolicy::FORMATS.join(" "),
         "FILE_OPTIONS" => FILE_OPTIONS.join("|"), "VALUE_OPTIONS" => VALUE_OPTIONS.join("|"),
         "OP_COMMANDS" => OP_COMMANDS.join(" "), "AGENT_COMMANDS" => AGENT_COMMANDS.join(" "),
+        "ACCOUNT_COMMANDS" => ACCOUNT_COMMANDS.join("|"),
         "BACKENDS" => Config::BACKENDS.join(" "), "INIT_OPTIONS" => INIT_OPTIONS.join(" "), "SHELLS" => SHELLS.join(" ")
       }
       Native.completion_template.gsub(/@@([A-Z_]+)@@/) { values.fetch(Regexp.last_match(1)) }

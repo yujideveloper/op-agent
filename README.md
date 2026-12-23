@@ -66,7 +66,7 @@ op-agent init --backend linux     # or: --backend windows
 ```
 
 - The official CLI (`op` or `op.exe`) is looked up on `PATH`, skipping the op-agent wrapper; pass `--executable PATH` to choose one.
-- For the Linux backend, the account and the session variable come from `op account list`, which needs no sign-in. With several accounts, pass `--account` with a shorthand, sign-in address, email or ID. The session variable is set to `OP_SESSION_<user ID>`, the name observed with the official Linux CLI 2.5.1.
+- For the Linux backend, the account and the session variable come from `op account list`, which needs no sign-in. With several accounts set up, pass `--account` with a shorthand, sign-in address, email or ID, or repeat it to use [several](#several-accounts). The session variable is set to `OP_SESSION_<user ID>`, the name observed with the official Linux CLI 2.5.1.
 - An existing file is kept unless you pass `--force`.
 
 Or write it by hand.
@@ -92,7 +92,7 @@ account: my  # optional
 | --- | --- | --- |
 | `backend` | (required) | `linux` or `windows` |
 | `executable` | (required) | Absolute path of the official CLI |
-| `account` | (required for `linux`) | Account shorthand, sign-in address or ID, passed as `--account` |
+| `account` | (required for `linux`) | Account shorthand, sign-in address or ID, passed as `--account`. The official CLI takes no email here |
 | `session_env` | (required for `linux`) | Name of the session variable the official CLI reads; see below |
 | `accounts` | | Several accounts, instead of `account` and `session_env`; see below |
 | `default_account` | (required with several `accounts`) | Label of the account used when a command chooses none |
@@ -108,7 +108,17 @@ Changing the configuration requires `op-agent restart`.
 
 ### Several accounts
 
-List the accounts under `accounts`, in place of `account` and `session_env` (`op-agent init` writes only a single account):
+Give `op-agent init` each account to use, as `NAME` or `LABEL=NAME`, and the default one:
+
+```sh
+op-agent init --backend linux --account personal=my --account work=example.1password.com --default-account personal
+```
+
+- `NAME` is a shorthand, sign-in address, email or ID from `op account list`. Other accounts set up in the official CLI are left out.
+- Without a label, the account's shorthand is used, or the first part of its sign-in address with the Windows CLI, which has no shorthands.
+- To change an existing configuration, pass `--force` and every account again; other settings in the file are not kept.
+
+It lists the accounts under `accounts`, in place of `account` and `session_env`:
 
 ```yaml
 backend: linux
@@ -116,14 +126,15 @@ executable: /usr/bin/op
 default_account: personal
 accounts:
   - label: personal
-    account: my
+    account: <user ID>
     session_env: OP_SESSION_<identifier>
   - label: work
-    account: example.1password.com
+    account: <user ID>
     session_env: OP_SESSION_<identifier>
 ```
 
 - `label` is a name of your choice for `--account` and `OP_ACCOUNT`. It must not be a name of another account set up in the official CLI.
+- `account` is any name the official CLI takes for `--account`. `op-agent init` writes the user ID, which no other account shares and which does not change.
 - Each account needs its own `session_env` with the Linux backend; the Windows backend takes none.
 
 ### Session variable
@@ -142,7 +153,7 @@ Bash completion for `op` and `op-agent`, covering only the commands and options 
 eval "$(op-agent completion bash)"
 ```
 
-It replaces the official CLI's completion for `op`. Vault and item names are not completed, so pressing Tab never contacts the agent.
+It replaces the official CLI's completion for `op`. `--account` is completed with the labels in the configuration. Vault and item names are not completed, so pressing Tab never contacts the agent or the official CLI.
 
 ## Usage
 

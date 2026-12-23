@@ -11,4 +11,12 @@ RSpec.describe "op-agent completion", :integration do
     expect(stdout).to include("_op_agent_op()", "complete -F _op_agent_op op")
     expect(stdout).not_to include("@@")
   end
+
+  it "prints the labels of the configured accounts without the CLI or the agent" do
+    expect(env.agent("completion", "labels")).to match(["testaccount\n", "", be_success])
+    expect(env.read_fake("calls")).to eq("")
+    expect(File.exist?(env.runtime_dir)).to be(false)
+    File.write(env.config_path, "accounts: broken\n")
+    expect(env.agent("completion", "labels")).to match(["", "", be_success])
+  end
 end

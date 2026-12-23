@@ -16,6 +16,15 @@ _op_agent_files() {
   COMPREPLY=($(compgen -f -- "$cur"))
 }
 
+# The labels in the configuration. They are quoted for the command line and
+# never given to compgen -W, which would expand them.
+_op_agent_accounts() {
+  local label
+  while IFS= read -r label; do
+    [[ $label == "$cur"* ]] && COMPREPLY+=("$(printf '%q' "$label")")
+  done < <(command op-agent completion labels 2>/dev/null)
+}
+
 _op_agent_op() {
   local cur prev cmd opts i c
   COMPREPLY=()
@@ -42,6 +51,7 @@ _op_agent_op() {
 
   case "$prev" in
     --format) COMPREPLY=($(compgen -W "@@FORMATS@@" -- "$cur")); return ;;
+    --account) _op_agent_accounts; return ;;
     @@FILE_OPTIONS@@) _op_agent_files; return ;;
     @@VALUE_OPTIONS@@) return ;;
   esac
@@ -86,9 +96,16 @@ _op_agent_agent() {
       case "$prev" in
         --backend) COMPREPLY=($(compgen -W "@@BACKENDS@@" -- "$cur")) ;;
         --executable) _op_agent_files ;;
-        --account) ;;
+        --account | --default-account) ;;
         *) COMPREPLY=($(compgen -W "@@INIT_OPTIONS@@" -- "$cur")) ;;
       esac
+      ;;
+    @@ACCOUNT_COMMANDS@@)
+      if [[ $prev == --account ]]; then
+        _op_agent_accounts
+      elif ((COMP_CWORD == 2)); then
+        COMPREPLY=($(compgen -W "--account" -- "$cur"))
+      fi
       ;;
     completion)
       ((COMP_CWORD == 2)) && COMPREPLY=($(compgen -W "@@SHELLS@@" -- "$cur"))

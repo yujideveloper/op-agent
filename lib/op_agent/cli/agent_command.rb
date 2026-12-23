@@ -25,8 +25,10 @@ module OpAgent
           op-agent stop       stop the agent
           op-agent restart    stop and start the agent
           op-agent version    show the version
-          op-agent init --backend linux|windows [--executable PATH] [--account ACCOUNT] [--force]
-                              write the configuration file
+          op-agent init --backend linux|windows [--executable PATH] [--force]
+                        [--account [LABEL=]ACCOUNT]... [--default-account LABEL]
+                              write the configuration file; repeat --account to
+                              use several accounts
           op-agent completion bash
                               print the shell completion script
 
@@ -231,7 +233,8 @@ module OpAgent
       def completion(rest)
         raise UsageError, "usage: op-agent completion #{Completion::SHELLS.join("|")}" unless rest.size == 1
 
-        @stdout.write(Completion.script(rest.first))
+        # The script itself asks for the labels, so the help leaves it out.
+        @stdout.write(rest == ["labels"] ? Completion.labels : Completion.script(rest.first))
         0
       end
 

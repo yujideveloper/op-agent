@@ -91,6 +91,62 @@ Not checked yet, and not needed for the Windows backend to work:
 
 op-agent does not search `/run/WSL/` for interop sockets. That would only be considered if a safe way to identify the expected Windows user and session is confirmed.
 
+## Several accounts
+
+Checked with one account set up in each CLI, without signing in unless noted:
+
+- [x] The Linux CLI 2.5.1 takes the shorthand, the sign-in address with or without `https://`, the account ID and the user ID for `--account`, and refuses the email (`found no accounts for filter`). `op signin --raw` takes the user ID and refuses the email too.
+- [x] The Windows CLI 2.44.0 takes the user ID for `--account` (`op.exe vault list`, approved in the app) and refuses the email in the same way.
+- [x] `op account list --format=json` needs no sign-in with either CLI. The Linux CLI 2.5.1 reports `shorthand` and an address with `https://`; the Windows CLI 2.44.0 reports no `shorthand` and an address without `https://`.
+
+Not checked yet, as they need two accounts:
+
+- [ ] Linux: each account signs in on its own, with the session variable `OP_SESSION_<user ID>`, and signing out of one leaves the other signed in.
+- [ ] Windows: whether the app's approval of one account covers the other.
+- [ ] Both: the same reference in two accounts gives each account's own value.
+- [ ] Both: `lock`, `unlock`, `stop` and a lazy restart affect only the account they name.
+
+### Procedure
+
+Use a separate configuration and runtime directory, so that the agent in use is left alone. Replace the names with those of your accounts, and use a vault and an item with the same names but different values in both.
+
+1. Write the configuration and add a `runtime_dir` of its own:
+
+   ```sh
+   export OP_AGENT_CONFIG=~/.config/op-agent/two-accounts.yml
+   bin/op-agent init --backend linux --account a=NAME --account b=NAME --default-account a
+   echo 'runtime_dir: ~/.local/state/op-agent-two/run' >> "$OP_AGENT_CONFIG"
+   ```
+
+2. Sign in to one account, then the other. `status` must show each on its own:
+
+   ```sh
+   bin/op-agent unlock --account a && bin/op-agent status
+   bin/op-agent unlock --account b && bin/op-agent status
+   ```
+
+3. Compare the values without printing them. The two hashes must differ:
+
+   ```sh
+   bin/op read -n --account a op://VAULT/ITEM/password | sha256sum
+   bin/op read -n --account b op://VAULT/ITEM/password | sha256sum
+   ```
+
+4. Lock one account. Only that one may be refused, also after a restart:
+
+   ```sh
+   bin/op-agent lock --account b
+   bin/op vault list --account a > /dev/null && echo 'a works'
+   bin/op vault list --account b              # must fail with LOCKED
+   bin/op-agent restart && bin/op-agent status
+   ```
+
+5. Stop the agent, then remove the configuration and the runtime directory:
+
+   ```sh
+   bin/op-agent stop
+   ```
+
 ## Platform behavior
 
 - [x] File descriptor passing, controlling terminal handling, `getpeereid`, daemonizing and `flock` behave on WSL2 as in the integration tests: the whole test suite, including the integration tests, passes on WSL2, and sign-in and lazy start work there with the official Linux CLI.

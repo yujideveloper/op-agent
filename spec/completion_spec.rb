@@ -5,9 +5,9 @@ RSpec.describe OpAgent::Completion do
 
   # Calls a completion function the way bash does after splitting the
   # line into words, with the cursor in the last word.
-  def complete(function, *words, chdir: Dir.pwd)
+  def complete(function, *words, chdir: Dir.pwd, env: {})
     stdout, stderr, status = Open3.capture3(
-      "bash", "--norc", "--noprofile", "-c",
+      env, "bash", "--norc", "--noprofile", "-c",
       "#{script}\nCOMP_WORDS=(\"$@\"); COMP_CWORD=$((${#COMP_WORDS[@]} - 1)); #{function}; " \
       'printf "%s\n" "${COMPREPLY[@]}"',
       "bash", *words, chdir: chdir
@@ -57,6 +57,33 @@ RSpec.describe OpAgent::Completion do
     end
   end
 
+  context "with configured accounts" do
+    let(:dir) { Dir.mktmpdir }
+    let(:env) { { "PATH" => "#{dir}:#{ENV.fetch("PATH")}" } }
+
+    before do
+      File.write(File.join(dir, "op-agent"), <<~'SH', perm: 0o755)
+        #!/bin/sh
+        [ "$*" = "completion labels" ] && printf '%s\n' personal work 'w$(touch expanded)'
+      SH
+    end
+
+    after { FileUtils.rm_rf(dir) }
+
+    it "completes the account's labels, for every command that takes one" do
+      expect(complete("_op_agent_op", "op", "--account", "p", env: env)).to eq(%w[personal])
+      expect(complete("_op_agent_op", "op", "read", "--account", "=", "wo", env: env)).to eq(%w[work])
+      expect(complete("_op_agent_op", "op", "read", "--account", "=", env: env)).to include("personal", "work")
+      expect(complete("_op_agent_agent", "op-agent", "lock", "--account", "", env: env)).to include("personal", "work")
+      expect(complete("_op_agent_agent", "op-agent", "init", "--account", "", env: env)).to eq([])
+    end
+
+    it "quotes labels and runs nothing in them" do
+      expect(complete("_op_agent_op", "op", "--account", "w$", chdir: dir, env: env)).to eq(['w\$\(touch\ expanded\)'])
+      expect(File.exist?(File.join(dir, "expanded"))).to be(false)
+    end
+  end
+
   it "completes the command after -- in op run" do
     expect(complete("_op_agent_op", "op", "run", "--no-masking", "--", "bas")).to include("bash")
   end
@@ -64,7 +91,10 @@ RSpec.describe OpAgent::Completion do
   it "completes op-agent commands and init options" do
     expect(complete("_op_agent_agent", "op-agent", "")).to include("unlock", "init", "completion")
     expect(complete("_op_agent_agent", "op-agent", "init", "--backend", "")).to eq(%w[linux windows])
+    expect(complete("_op_agent_agent", "op-agent", "init", "--def")).to eq(%w[--default-account])
     expect(complete("_op_agent_agent", "op-agent", "completion", "")).to eq(%w[bash])
+    %w[status unlock lock].each { |c| expect(complete("_op_agent_agent", "op-agent", c, "")).to eq(%w[--account]) }
+    expect(complete("_op_agent_agent", "op-agent", "stop", "")).to eq([])
   end
 
   it "lists every option of the allowlist" do
