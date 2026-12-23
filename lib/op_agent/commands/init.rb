@@ -54,7 +54,11 @@ module OpAgent
           case name
           when "--backend" then options.backend = value(name, inline, queue)
           when "--executable" then options.executable = value(name, inline, queue)
-          when "--account" then options.accounts << request(value(name, inline, queue))
+          when "--account"
+            # Taken first: Spinel 2026.12.22.1 would evaluate it twice as
+            # the argument of <<, and so drop an argument from the queue.
+            account = request(value(name, inline, queue))
+            options.accounts << account
           when "--default-account" then options.default_account = value(name, inline, queue)
           when "--force" then options.force = true
           else raise UsageError, "unsupported option for init: #{arg}"
