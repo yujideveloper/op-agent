@@ -17,6 +17,9 @@
 #   envs            one line per invocation: sorted environment names
 #   version         output of --version
 #   accounts.json   output of `account list --format=json`
+#
+# With a file session_env.ACCOUNT, that account has files of its own for
+# session_env, tokens, secrets.json and expired_stderr, named the same way.
 
 require "json"
 require "io/console"
@@ -30,6 +33,12 @@ module FakeOpCli
     File.exist?(path) ? File.read(path) : nil
   end
 
+  # The file of the account given with --account, when it has its own.
+  def own(name)
+    index = ARGV.index("--account")
+    index && state("session_env.#{ARGV[index + 1]}") ? "#{name}.#{ARGV[index + 1]}" : name
+  end
+
   def record
     File.open(File.join(STATE_DIR, "calls"), "a") do |f|
       f.puts(ARGV.map do |a|
@@ -40,15 +49,15 @@ module FakeOpCli
   end
 
   def session_valid?
-    token = ENV.fetch(state("session_env").to_s.strip, nil)
+    token = ENV.fetch(state(own("session_env")).to_s.strip, nil)
     return false if token.nil?
-    return false if state("expired_stderr")
+    return false if state(own("expired_stderr"))
 
-    state("tokens").to_s.split("\n").include?(token)
+    state(own("tokens")).to_s.split("\n").include?(token)
   end
 
   def fail_auth
-    $stderr.write(state("expired_stderr") || "[ERROR] 2026/01/01 00:00:00 You are not currently signed in.\n")
+    $stderr.write(state(own("expired_stderr")) || "[ERROR] 2026/01/01 00:00:00 You are not currently signed in.\n")
     exit 1
   end
 
@@ -67,15 +76,15 @@ module FakeOpCli
       exit 1
     end
     token = SecureRandom.hex(20)
-    File.open(File.join(STATE_DIR, "tokens"), "a") { |f| f.puts(token) }
+    File.open(File.join(STATE_DIR, own("tokens")), "a") { |f| f.puts(token) }
     # A new session ends a simulated expiry.
-    File.delete(File.join(STATE_DIR, "expired_stderr")) if state("expired_stderr")
+    File.delete(File.join(STATE_DIR, own("expired_stderr"))) if state(own("expired_stderr"))
     $stdout.write("#{token}\n")
     exit 0
   end
 
   def secrets
-    JSON.parse(state("secrets.json") || "{}")
+    JSON.parse(state(own("secrets.json")) || "{}")
   end
 
   def main

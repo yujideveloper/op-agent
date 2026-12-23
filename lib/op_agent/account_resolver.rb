@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module OpAgent
-  # Finds the configured account that a client names with --account.
+  # Finds the configured account that a client names with --account or
+  # OP_ACCOUNT.
   #
   # The account given in the configuration is taken as it is. Any other
   # name is looked up in `op account list`, which needs no sign-in, so that
@@ -50,12 +51,13 @@ module OpAgent
 
     # The user ID of every configured account by label, from
     # `op account list` the first time and the same until the agent stops.
-    # Raises AgentError.
-    def identities
+    # Raises AgentError. +runner+ runs the CLI for a caller that has one of
+    # its own to stop it with, unless +cancelled+ says it is too late.
+    def identities(runner: @runner, cancelled: nil)
       known = @mutex.synchronize { @identities }
       return known if known
 
-      ids = identify(fetch_accounts)
+      ids = identify(fetch_accounts(runner: runner, cancelled: cancelled))
       @mutex.synchronize { @identities ||= ids.freeze }
     end
 
@@ -105,8 +107,8 @@ module OpAgent
       owners.first
     end
 
-    def fetch_accounts
-      AccountList.fetch(@runner, @config.executable, env: Backends.minimal_env)
+    def fetch_accounts(runner: @runner, cancelled: nil)
+      AccountList.fetch(runner, @config.executable, env: Backends.minimal_env, cancelled: cancelled)
     rescue ProcessRunner::Aborted
       raise AgentError.new("CANCELLED", "the operation was cancelled by a lock or shutdown")
     rescue ConfigError => e

@@ -16,7 +16,7 @@ RSpec.describe OpAgent::Protocol do
 
   it "round-trips a message" do
     described_class.write(left, { "type" => "status", "id" => "a1" }, max_size: max_size, timeout: 1)
-    expect(read_frame).to eq("type" => "status", "id" => "a1", "version" => 1)
+    expect(read_frame).to eq("type" => "status", "id" => "a1", "version" => 2)
   end
 
   it "carries non-ASCII text in frames whose length has high bytes" do
@@ -72,9 +72,10 @@ RSpec.describe OpAgent::Protocol do
   end
 
   [
-    [{ "version" => 2, "type" => "status", "id" => "a" }, /version/],
-    [{ "version" => 1, "type" => "shell", "id" => "a" }, /type/],
-    [{ "version" => 1, "type" => "status", "id" => "../x" }, /id/],
+    [{ "version" => 1, "type" => "status", "id" => "a" }, /version/],
+    [{ "version" => 2, "type" => "stop", "id" => "a" }, /version/],
+    [{ "version" => 2, "type" => "shell", "id" => "a" }, /type/],
+    [{ "version" => 2, "type" => "status", "id" => "../x" }, /id/],
     [[1, 2], /object/]
   ].each do |payload, error|
     it "rejects #{payload.inspect}" do

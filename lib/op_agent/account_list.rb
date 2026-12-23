@@ -15,8 +15,9 @@ module OpAgent
     # Returns the accounts set up for +executable+ as hashes.
     # Raises ConfigError, or ProcessRunner::Aborted when the agent stops
     # the run.
-    def fetch(runner, executable, env:)
-      result = runner.run([executable, "account", "list", "--format=json"], env: env, timeout: TIMEOUT)
+    def fetch(runner, executable, env:, cancelled: nil)
+      result = runner.run([executable, "account", "list", "--format=json"], env: env, timeout: TIMEOUT,
+                                                                            cancelled: cancelled)
       raise ConfigError, "`#{executable} account list` failed: #{result.stderr.strip}" unless result.success?
 
       accounts = JSON.parse(result.stdout)

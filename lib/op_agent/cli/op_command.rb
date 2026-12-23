@@ -20,11 +20,11 @@ module OpAgent
           op inject [-i FILE] [-o FILE [--file-mode MODE] [-f]]
           op run [--no-masking] [--env-file FILE]... -- COMMAND [ARGS...]
           op signin     same as `op-agent unlock`
-          op signout    same as `op-agent lock` (stays locked across restarts)
+          op signout    lock the account until `op signin` (stays locked across restarts)
           op --version  the official CLI's version (`op-agent version` shows op-agent's)
 
         Global options accepted by read, item and vault: --format, --iso-timestamps, --no-color.
-        --account is accepted by every command when it names the account op-agent serves.
+        --account, or else OP_ACCOUNT, chooses among the accounts op-agent serves.
         Use the official CLI directly for account setup and other commands.
       TEXT
 
@@ -33,6 +33,8 @@ module OpAgent
         @stdout = stdout
         @stderr = stderr
         @env = env
+        @account = nil
+        @explicit_account = false
         @output = Output.new(stdout: stdout, stderr: stderr)
       end
 
@@ -40,14 +42,15 @@ module OpAgent
         return help if argv.empty? || argv.first == "help" || help_option?(argv)
 
         # --account is a global option: it may come before the command too.
-        account, argv = extract_account(argv)
+        account, argv = AccountOption.extract(argv)
         return help if argv.empty? || argv.first == "help"
 
-        status = check_account(account) if account
-        return status if status
+        # The version is the same for every account, so that only a wrong
+        # --account is an error there.
+        return version(account) if [["--version"], ["-v"]].include?(argv)
 
-        return version if [["--version"], ["-v"]].include?(argv)
-
+        @account = account || AccountOption.from_env(@env)
+        @explicit_account = !account.nil?
         dispatch(argv)
       rescue Commands::Run::ResolveFailed => e
         e.exit_code
@@ -68,7 +71,8 @@ module OpAgent
         when "inject" then Commands::Inject.new(client: client, output: @output, stdin: @stdin,
                                                 max_input: (config.max_frame_size * 3 / 4) - 4096).call(rest)
         when "run"
-          Commands::Run.new(client: client, output: @output, env: @env, stdout: @stdout, stderr: @stderr).call(rest)
+          Commands::Run.new(client: client, output: @output, env: @env, stdout: @stdout, stderr: @stderr,
+                            check_account: @explicit_account).call(rest)
         when "signin" then signin(rest)
         when "signout" then signout(rest)
         else raise UsageError, "unsupported command: #{command} (see `op --help`)"
@@ -78,40 +82,6 @@ module OpAgent
       # Arguments after `--` are the command's own, as in the official CLI.
       def help_option?(argv)
         argv.take_while { |arg| arg != "--" }.intersect?(%w[-h --help])
-      end
-
-      # Takes --account out of the options, which end at `--` for op run.
-      # The agent always runs the official CLI with its own account, so the
-      # option is only checked against it, never passed on.
-      def extract_account(args)
-        accounts = []
-        rest = []
-        queue = args.dup
-        until queue.empty?
-          arg = queue.shift
-          if arg == "--"
-            rest.push(arg, *queue)
-            break
-          end
-
-          name, inline = arg.split("=", 2)
-          if name == "--account"
-            accounts << (inline || queue.shift || raise(UsageError, "--account requires a value"))
-          else
-            rest << arg
-          end
-        end
-        # An empty value means no account, as in the official CLI.
-        accounts.reject!(&:empty?)
-        raise UsageError, "--account was given different values" if accounts.uniq.size > 1
-
-        [accounts.first, rest]
-      end
-
-      # Returns an exit status when the agent does not serve +account+.
-      def check_account(account)
-        frame = client.check_account(account)
-        @output.emit(frame) unless frame["type"] == "ok"
       end
 
       def execute(name, args)
@@ -151,20 +121,20 @@ module OpAgent
       def signin(args)
         raise UsageError, "op signin takes no options here; op-agent never prints session tokens" unless args.empty?
 
-        AgentCommand.new(stdout: @stdout, stderr: @stderr).call(["unlock"])
+        AgentCommand.new(stdout: @stdout, stderr: @stderr).unlock(@account)
       end
 
       def signout(args)
         raise UsageError, "op signout takes no options here" unless args.empty?
 
-        AgentCommand.new(stdout: @stdout, stderr: @stderr).call(["lock"])
+        AgentCommand.new(stdout: @stdout, stderr: @stderr).lock({ "scope" => "account", "account" => @account })
       end
 
       # Prints the official CLI's version only, as the official CLI does, so
       # that scripts reading it keep working. `op-agent version` shows the
       # wrapper's version.
-      def version
-        @output.emit(client.execute("version", []))
+      def version(account)
+        @output.emit(Client.new(config, account: account).execute("version", []))
       end
 
       def help
@@ -177,7 +147,7 @@ module OpAgent
       end
 
       def client
-        @client ||= Client.new(config)
+        @client ||= Client.new(config, account: @account)
       end
     end
   end

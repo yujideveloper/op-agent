@@ -11,19 +11,30 @@ module OpAgent
   # Reads and writes bypass Ruby's IO buffering (sysread / syswrite) so
   # that a file descriptor passed with UNIXSocket#send_io right after a
   # frame is never consumed by a buffered read.
+  #
+  # Requests that concern an account say which: execute, resolve and unlock
+  # carry +account+, a name for the agent to look up, or null for the
+  # default account. lock and status carry +scope+, "all" or "account", and
+  # +account+ with the latter only.
+  #
+  # The versions do not mix: an agent that did not know +account+ would
+  # use its own. Only stop, which means the same to every agent, stays at
+  # the first version in both directions, so that an updated op-agent can
+  # stop the agent it replaces.
   module Protocol
-    VERSION = 1
+    VERSION = 2
+    STOP_VERSION = 1
     HEADER_SIZE = 4
     ID_PATTERN = /\A[A-Za-z0-9-]{1,64}\z/
 
-    REQUEST_TYPES = %w[execute resolve check_account status unlock lock stop auth_result].freeze
+    REQUEST_TYPES = %w[execute resolve status unlock lock stop auth_result].freeze
     RESPONSE_TYPES = %w[result resolved status_result ok error auth_required].freeze
     TYPES = (REQUEST_TYPES + RESPONSE_TYPES).freeze
 
     module_function
 
-    def write(io, message, max_size:, timeout:)
-      payload = JSON.generate(message.merge("version" => VERSION))
+    def write(io, message, max_size:, timeout:, version: VERSION)
+      payload = JSON.generate(message.merge("version" => version))
       raise ProtocolError, "frame of #{payload.bytesize} bytes exceeds the limit" if payload.bytesize > max_size
 
       write_all(io, [payload.bytesize].pack("N") + payload.b, deadline(timeout))
@@ -31,7 +42,7 @@ module OpAgent
 
     # Returns the decoded message, or nil if the peer closed the
     # connection cleanly before sending a new frame.
-    def read(io, max_size:, timeout:)
+    def read(io, max_size:, timeout:, version: VERSION)
       limit = deadline(timeout)
       header = read_exact(io, HEADER_SIZE, limit, eof_ok: true)
       return nil if header.nil?
@@ -41,7 +52,7 @@ module OpAgent
       raise ProtocolError, "frame of #{size} bytes exceeds the limit" if size > max_size
 
       payload = read_exact(io, size, limit, eof_ok: false)
-      validate!(parse(payload))
+      validate!(parse(payload), version)
     end
 
     def encode_bytes(bytes)
@@ -56,9 +67,11 @@ module OpAgent
       raise ProtocolError, "invalid Base64"
     end
 
-    def validate!(message)
+    def validate!(message, version)
       raise ProtocolError, "frame is not a JSON object" unless message.is_a?(Hash)
-      raise ProtocolError, "unsupported protocol version" unless message["version"] == VERSION
+
+      version = STOP_VERSION if message["type"] == "stop"
+      raise ProtocolError, "unsupported protocol version" unless message["version"] == version
       raise ProtocolError, "unknown message type" unless TYPES.include?(message["type"])
       raise ProtocolError, "invalid request id" unless message["id"].is_a?(String) && message["id"].match?(ID_PATTERN)
 

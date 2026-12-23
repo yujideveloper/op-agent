@@ -82,7 +82,7 @@ RSpec.describe OpAgent::Backends::Linux do
     end
     execution = backend.execute(read, context: context)
     expect([execution.result.stderr, execution.auth_hint, backend.authorized?])
-      .to eq(["not found\n", described_class::UNKNOWN_FAILURE_HINT, true])
+      .to eq(["not found\n", "if this is an authentication error, run `op-agent unlock` to sign in again", true])
   end
 
   it "warns instead of raising when signout cannot run" do

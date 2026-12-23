@@ -39,7 +39,8 @@ RSpec.describe OpAgent::AccountResolver do
       expect(error("home")).to match(["ACCOUNT_MISMATCH", /serves account work, not home/])
       expect(error("unknown")).to match(["ACCOUNT_MISMATCH", /serves account work, not unknown/])
       expect(runner).to have_received(:run).with(["/mnt/c/op.exe", "account", "list", "--format=json"],
-                                                 env: hash_excluding("WSL_INTEROP"), timeout: 30).exactly(3).times
+                                                 hash_including(env: hash_excluding("WSL_INTEROP"), timeout: 30))
+                                           .exactly(3).times
     end
 
     it "remembers a name that was found and asks again about one that was not" do

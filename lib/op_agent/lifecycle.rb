@@ -37,6 +37,16 @@ module OpAgent
       AccountList.identify(accounts, config.accounts)
     end
 
+    # The configured account that +name+ identifies, or the default account
+    # for nil, as the agent finds it. Raises AgentError or ConfigError.
+    def resolve_account(name)
+      return config.default_account if name.nil?
+
+      config.verify_executable!(wrapper_paths: WRAPPER_BINS)
+      runner = ProcessRunner.new(max_output: config.max_frame_size / 2)
+      AccountResolver.new(config: config, runner: runner).resolve(name)
+    end
+
     # Returns a connected socket, or nil if no agent is listening.
     def connect
       prepare_runtime_dir
@@ -93,7 +103,7 @@ module OpAgent
       return :not_running unless socket
 
       begin
-        Client.call(socket, config, { "type" => "stop" })
+        Client.call(socket, config, { "type" => "stop" }, version: Protocol::STOP_VERSION)
       ensure
         socket.close
       end
@@ -123,16 +133,16 @@ module OpAgent
       raise
     end
 
-    # Saves a lock of every account while no agent is running, as the
-    # agent would. Returns the warnings, or nil if an agent holds the lock,
+    # Saves a lock of +accounts+ while no agent is running, as the agent
+    # would. Returns the warnings, or nil if an agent holds the lock,
     # in which case the caller should go through it.
-    def lock_offline
+    def lock_offline(accounts)
       prepare_runtime_dir
       File.open(config.lock_path, File::RDWR | File::CREAT | File::NOFOLLOW, 0o600) do |file|
         verify_lock_file!(file)
         return nil unless file.flock(File::LOCK_EX | File::LOCK_NB)
 
-        save_offline_lock(lock_store)
+        save_offline_lock(lock_store, accounts)
       end
     end
 
@@ -142,14 +152,15 @@ module OpAgent
 
     private
 
-    # As AccountLocks#save_lock does for every account.
-    def save_offline_lock(store)
+    # As AccountLocks#save_lock does.
+    def save_offline_lock(store, accounts)
       if config.accounts.size == 1
         store.lock_all
         return []
       end
 
-      store.add(account_ids.values)
+      ids = account_ids
+      store.add(accounts.map { |account| ids.fetch(account.label) })
       []
     rescue ConfigError => e
       store.lock_all
@@ -169,7 +180,7 @@ module OpAgent
       socket = connect
       return false unless socket
 
-      Client.call(socket, config, { "type" => "status" })["type"] == "status_result"
+      Client.call(socket, config, { "type" => "status", "scope" => "all" })["type"] == "status_result"
     rescue Error, SystemCallError
       false
     ensure

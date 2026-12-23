@@ -44,6 +44,12 @@ RSpec.describe "op run", :integration do
     expect(stdout).to eq("[]")
   end
 
+  it "refuses OP_ACCOUNT from env files, as it would not choose the account" do
+    File.write(env_file, "OP_ACCOUNT=other\n")
+    stdout, stderr, status = op_run("--no-masking", "--env-file", env_file, keys: [])
+    expect([stdout, status.exitstatus, stderr]).to match(["", 1, /OP_ACCOUNT in an env file does not choose/])
+  end
+
   it "refuses credentials from env files and does not start the command" do
     File.write(env_file, "OP_SESSION_other=abc\n")
     stdout, stderr, status = op_run("--no-masking", "--env-file", env_file, keys: [])

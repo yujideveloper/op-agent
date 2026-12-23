@@ -110,6 +110,12 @@ module OpAgent
       freeze
     end
 
+    # What the user runs to sign in to +account+. With several accounts it
+    # names the account, whatever OP_ACCOUNT says there.
+    def unlock_command(account)
+      accounts.size > 1 ? "op-agent unlock --account #{account.label}" : "op-agent unlock"
+    end
+
     def linux?
       backend == "linux"
     end

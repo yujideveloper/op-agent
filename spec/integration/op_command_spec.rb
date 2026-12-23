@@ -65,6 +65,14 @@ RSpec.describe "op commands that mirror the official CLI", :integration do
       expect(stderr).to include("ACCOUNT_MISMATCH")
     end
 
+    it "may come from OP_ACCOUNT, which --version ignores" do
+      other = { "OP_ACCOUNT" => "other" }
+      expect(env.op("read", reference, extra_env: { "OP_ACCOUNT" => "testaccount" })[0]).to eq("s3cret value\n")
+      expect(env.op("read", reference, extra_env: other)[1]).to include("ACCOUNT_MISMATCH")
+      expect(env.op("--version", extra_env: other)[2].exitstatus).to eq(0)
+      expect(env.op("run", "--no-masking", "--", "echo", "no references", extra_env: other)[0]).to eq("no references\n")
+    end
+
     it "leaves help alone" do
       stdout, _, status = env.op("--account", "other", "help")
       expect([status.exitstatus, stdout]).to match([0, /Supported commands/])

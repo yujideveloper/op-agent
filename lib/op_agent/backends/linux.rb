@@ -11,8 +11,6 @@ module OpAgent
       include Common
 
       SIGNOUT_TIMEOUT = 15
-      EXPIRED_MESSAGE = "the 1Password session is no longer valid; run `op-agent unlock` in a terminal"
-      UNKNOWN_FAILURE_HINT = "if this is an authentication error, run `op-agent unlock` to sign in again"
 
       def initialize(config:, account:, runner:, classifier:)
         @config = config
@@ -74,16 +72,24 @@ module OpAgent
       def handle_failure(operation, result, context)
         kind = @classifier.classify(cli_version: cli_version(context), exit_code: result.exit_code,
                                     stderr: result.stderr)
-        return Execution.new(result: result, auth_hint: UNKNOWN_FAILURE_HINT) if kind == :unknown
+        return Execution.new(result: result, auth_hint: unknown_failure_hint) if kind == :unknown
 
         @token = nil
-        raise AgentError.new("AUTH_REQUIRED", EXPIRED_MESSAGE) unless operation.read_only? && context.interactive?
+        raise AgentError.new("AUTH_REQUIRED", expired_message) unless operation.read_only? && context.interactive?
 
         # Read-only operations are retried once; no output has been
         # returned to the client yet because results are buffered.
         ensure_authorized(context: context)
         retried = run_operation(operation, context)
-        Execution.new(result: retried, auth_hint: retried.success? ? nil : UNKNOWN_FAILURE_HINT)
+        Execution.new(result: retried, auth_hint: retried.success? ? nil : unknown_failure_hint)
+      end
+
+      def expired_message
+        "the 1Password session is no longer valid; run `#{@config.unlock_command(@account)}` in a terminal"
+      end
+
+      def unknown_failure_hint
+        "if this is an authentication error, run `#{@config.unlock_command(@account)}` to sign in again"
       end
 
       def run_operation(operation, context)

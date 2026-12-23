@@ -6,6 +6,7 @@ Sign in once, when a secret is first needed, and use `op` from any terminal, scr
 
 - The agent starts on first use and stops only when asked; no service manager is needed.
 - Authentication and vault access are delegated to the official CLI. op-agent has no cryptography of its own and never stores passwords, tokens or secrets on disk.
+- One agent can serve several 1Password accounts, each with its own sign-in and lock.
 - The same `op` commands work with two backends: the official Linux CLI with password sign-in, or the official Windows CLI with 1Password app integration from WSL.
 
 > **Status:** pre-release. The Linux backend works with the official Linux CLI 2.5.1 on WSL2; an expired session is recognized from output observed with that version and the agent signs in again (see [docs/verification.md](docs/verification.md)). The Windows backend works with the official Windows CLI 2.43.0 from WSL2; one approval in the 1Password app covers later requests through the agent.
@@ -93,6 +94,8 @@ account: my  # optional
 | `executable` | (required) | Absolute path of the official CLI |
 | `account` | (required for `linux`) | Account shorthand, sign-in address or ID, passed as `--account` |
 | `session_env` | (required for `linux`) | Name of the session variable the official CLI reads; see below |
+| `accounts` | | Several accounts, instead of `account` and `session_env`; see below |
+| `default_account` | (required with several `accounts`) | Label of the account used when a command chooses none |
 | `runtime_dir` | `~/.local/state/op-agent/run` | Socket, process lock and saved lock state. The socket path `<runtime_dir>/agent.sock` must fit the system limit for Unix sockets (108 bytes on Linux) |
 | `log_file` | `<runtime_dir>/../agent.log` | Log of the background agent, including why it could not start |
 | `command_timeout` | `120` | Seconds per official CLI command |
@@ -102,6 +105,26 @@ account: my  # optional
 | `max_frame_size` | `16777216` | Largest IPC message in bytes |
 
 Changing the configuration requires `op-agent restart`.
+
+### Several accounts
+
+List the accounts under `accounts`, in place of `account` and `session_env` (`op-agent init` writes only a single account):
+
+```yaml
+backend: linux
+executable: /usr/bin/op
+default_account: personal
+accounts:
+  - label: personal
+    account: my
+    session_env: OP_SESSION_<identifier>
+  - label: work
+    account: example.1password.com
+    session_env: OP_SESSION_<identifier>
+```
+
+- `label` is a name of your choice for `--account` and `OP_ACCOUNT`. It must not be a name of another account set up in the official CLI.
+- Each account needs its own `session_env` with the Linux backend; the Windows backend takes none.
 
 ### Session variable
 
@@ -130,12 +153,33 @@ op run --env-file=.env -- bin/rails server
 
 op-agent status    # running? locked?
 op-agent unlock    # sign in now / clear an explicit lock
-op-agent lock      # sign out and refuse requests until unlocked
+op-agent lock      # sign out of every account and refuse requests until unlocked
 op-agent stop      # stop the agent (the next op command starts it again)
 op-agent start | restart | serve
 op-agent init --backend linux|windows   # write the configuration file
 op-agent completion bash                # print the shell completion script
 ```
+
+### Choosing an account
+
+```sh
+op read --account work 'op://Private/example/password'
+OP_ACCOUNT=work op run --env-file=.env -- bin/rails server
+op-agent unlock --account work
+```
+
+A command uses the account given with `--account`, or else `OP_ACCOUNT`, or else the default account (the only one, without `accounts`). The label works, and so does any shorthand, sign-in address, email or ID of the account; a name other than those in the configuration is looked up with `op account list`, which needs no sign-in. An account that is not configured, or a name that fits more than one, is refused. An empty value counts as none, except that `op-agent` refuses an empty `--account`.
+
+| Command | Accounts |
+| --- | --- |
+| `op ...`, `op signin`, `op signout`, `op-agent unlock` | The one chosen as above |
+| `op-agent lock`, `op-agent status` | Every account, whatever `OP_ACCOUNT` says; only one with `--account` |
+
+- Accounts sign in, lock and run apart: one waiting for a sign-in does not hold up another.
+- `op run` and `op inject` take every reference from the one account; a reference it does not have is an error and is not looked for elsewhere. `OP_ACCOUNT` in an env file is refused, as it would not choose the account. The command started by `op run` sees `OP_ACCOUNT` as it is in the environment.
+- `op --version` does not depend on the account and ignores `OP_ACCOUNT`.
+
+### Without a terminal
 
 Without a terminal (for example from an editor or an AI agent):
 
@@ -151,12 +195,12 @@ Without a terminal (for example from an editor or an AI agent):
 | `op vault get` / `op vault list` (`ls`) | |
 | `op inject` | Template from `-i FILE` or stdin; output to stdout or `-o FILE` written by the wrapper, as for `op read` |
 | `op run [--no-masking] [--env-file FILE]... -- CMD` | See below |
-| `op signin` / `op signout` | Same as `op-agent unlock` / `op-agent lock` |
+| `op signin` / `op signout` | Unlock / lock the chosen account, as `op-agent unlock` / `op-agent lock --account` do |
 | `op --version` | The official CLI's version; `op-agent version` shows op-agent's |
 
 `--format`, `--iso-timestamps` and `--no-color` are accepted by `read`, `item` and `vault`.
 
-`--account` is accepted by every command, before `--` for `op run`, when it names the account op-agent serves: the `account` in the configuration or, without one, the only account set up. Any shorthand, sign-in address, email or ID of that account matches; a name other than the configured one is looked up with `op account list`, which needs no sign-in. Another account is refused, as op-agent always runs the official CLI with its own. An empty value is ignored, as in the official CLI.
+`--account` is accepted by every command, before `--` for `op run`; see [Choosing an account](#choosing-an-account).
 
 Everything else, including `--session`, `--config`, `--cache` and `--debug`, is refused. Use the official CLI directly for account setup and other commands.
 
@@ -166,11 +210,12 @@ Everything else, including `--session`, `--config`, `--cache` and `--debug`, is 
 - With `--no-masking`, the command replaces `op` and keeps the terminal and signals.
 - Values that are exactly a secret reference (`op://...`) are resolved, from the environment and from env files. Env files override the environment and later files override earlier ones, as in the official CLI 2.43. A reference inside a longer value is an error.
 - Env files are read as the official CLI 2.43 reads them, without sourcing them: `export`, `#` comments (also after a value), single quotes (`\'` and `\\` are escapes), double quotes (`\n`, `\"`, `\\` and `\$`), quoted values over several lines, and `$NAME`, `${NAME}` and `${NAME:-default}` in unquoted and double-quoted values. Names are looked up among the earlier keys of the same file, then in the environment. Other forms of `${...}` are errors.
+- Without references, the account is checked only when `--account` is given. An `OP_ACCOUNT` that is not configured, which may be set for other tools, does not keep such a command from starting.
 - The command starts only after every reference is resolved. `OP_SESSION*`, `OP_SERVICE_ACCOUNT_TOKEN`, `OP_CONNECT_TOKEN` and `OP_CONNECT_HOST` are never passed to it.
 
 ## Lock and lifecycle
 
-- `op-agent lock` (or `op signout`) stops running operations, signs out the session and refuses requests. The lock is saved in the runtime directory, so it survives `stop`, `restart` and reboots, and only a successful `op-agent unlock` clears it. With a single account it is an empty file `locked`, as in earlier versions. With several, it is `locks.json`, which holds the user IDs from `op account list` of the accounts locked; when the IDs cannot be found, the lock is saved as `locked`, which locks every account.
+- `op-agent lock` stops running operations, signs out the sessions and refuses requests, for every account or the one given with `--account`; `op signout` does so for the chosen account. The lock is saved in the runtime directory, so it survives `stop`, `restart` and reboots, and only a successful `op-agent unlock` clears it. With a single account it is an empty file `locked`, as in earlier versions. With several, it is `locks.json`, which holds the user IDs from `op account list` of the accounts locked; when the IDs cannot be found, the lock is saved as `locked`, which locks every account.
 - With the Windows backend, locking the agent does not lock the 1Password app; lock the app to revoke its authorization.
 - With the Windows backend, the app asks for approval again after its idle limit, after the agent restarts and after the terminal that started the agent is closed. Later requests share the new approval.
 - The Linux session is not kept across agent restarts; the next request signs in again.

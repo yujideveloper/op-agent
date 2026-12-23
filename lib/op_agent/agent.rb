@@ -8,9 +8,9 @@ module OpAgent
   # to the session of the account it is for, which serializes backend
   # operations and owns the lock state.
   #
-  # Requests do not name an account yet: operations go to the default
-  # account, which --account may only confirm, and a lock is for every
-  # account.
+  # An operation is for the account its request names, or for the default
+  # account when that is null; which one is settled before the operation
+  # starts and does not change. The agent has no current account.
   #
   # Each connection is handled in its own thread.
   class Agent
@@ -25,7 +25,8 @@ module OpAgent
     # Serves connections until #request_shutdown is called.
     def serve(server)
       @registry.restore
-      @logger.info("agent started (backend=#{@registry.backend_name}, locked=#{@registry.default.locked?})")
+      locked = @registry.to_a.select(&:locked?).map { |session| session.account.label }
+      @logger.info("agent started (backend=#{@registry.backend_name}, locked=[#{locked.join(", ")}])")
       accept_loop(server)
     ensure
       shutdown
@@ -81,10 +82,9 @@ module OpAgent
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       type = request["type"]
       case type
-      when "status" then reply(socket, request, status_frame)
+      when "status" then handle_status(socket, request)
       when "execute" then handle_execute(socket, request)
       when "resolve" then handle_resolve(socket, request)
-      when "check_account" then handle_check_account(socket, request)
       when "unlock" then handle_unlock(socket, request)
       when "lock" then handle_lock(socket, request)
       when "stop" then handle_stop(socket, request)
@@ -102,7 +102,7 @@ module OpAgent
 
       stdin = operation_spec["stdin_b64"] && Protocol.decode_bytes(operation_spec["stdin_b64"])
       operation = CommandPolicy.build(operation_spec["command"], operation_spec["args"], stdin: stdin)
-      session = @registry.default
+      session = requested_session(request)
       session.execute([operation], auth: operation.auth?,
                                    build_context: context_for(session, socket, request)) do |executions|
         reply(socket, request, result_frame(executions.first))
@@ -110,49 +110,73 @@ module OpAgent
     end
 
     # Reads every reference with `read --no-newline`; either all values are
-    # returned or none.
+    # returned or none. Without references only the account is checked,
+    # which needs no sign-in.
     def handle_resolve(socket, request)
       references = request["references"]
-      unless CommandPolicy.string_list?(references) && !references.empty?
-        raise AgentError.new("INVALID_REQUEST", "references must be a non-empty list of strings")
+      unless CommandPolicy.string_list?(references)
+        raise AgentError.new("INVALID_REQUEST", "references must be a list of strings")
       end
 
       operations = references.map { |ref| CommandPolicy.build("read", ["--no-newline", ref]) }
-      session = @registry.default
+      session = requested_session(request)
+      return reply(socket, request, { "type" => "resolved", "values_b64" => [] }) if operations.empty?
+
       session.execute(operations, auth: true, build_context: context_for(session, socket, request)) do |executions|
         reply(socket, request, resolve_frame(executions))
       end
     end
 
-    # A request without a name is malformed here, unlike in resolution,
-    # where it means the default account.
-    def handle_check_account(socket, request)
-      name = request["account"]
-      raise AgentError.new("INVALID_REQUEST", "account must be a non-empty string") if name.nil?
-
-      session = @registry.session_for(name)
-      unless session.equal?(@registry.default)
-        raise AgentError.new("ACCOUNT_MISMATCH",
-                             "account #{name} is configured as #{session.account.label}, but only the default " \
-                             "account #{@registry.default.account.label} can be used yet")
-      end
-      reply(socket, request, { "type" => "ok", "warnings" => [] })
-    end
-
     def handle_unlock(socket, request)
-      session = @registry.default
+      session = requested_session(request)
       session.unlock(build_context: context_for(session, socket, request))
-      reply(socket, request, { "type" => "ok", "warnings" => [] })
+      reply(socket, request, ok_frame([session], []))
     end
 
     def handle_lock(socket, request)
-      reply(socket, request, { "type" => "ok", "warnings" => @registry.lock })
+      sessions = sessions_in_scope(request)
+      reply(socket, request, ok_frame(sessions, @registry.lock(sessions)))
+    end
+
+    def handle_status(socket, request)
+      reply(socket, request, status_frame(sessions_in_scope(request)))
     end
 
     def handle_stop(socket, request)
+      refuse_field(request, "account")
+      refuse_field(request, "scope")
       reply(socket, request, { "type" => "ok", "warnings" => [] })
       @registry.stop!
       request_shutdown
+    end
+
+    # The session of the account the request names. A request that does not
+    # say is malformed: null is how a client asks for the default account.
+    def requested_session(request)
+      refuse_field(request, "scope")
+      named_session(request)
+    end
+
+    def sessions_in_scope(request)
+      case request["scope"]
+      when "all"
+        refuse_field(request, "account")
+        @registry.to_a
+      when "account" then [named_session(request)]
+      else raise AgentError.new("INVALID_REQUEST", "scope must be all or account")
+      end
+    end
+
+    def named_session(request)
+      raise AgentError.new("INVALID_REQUEST", "missing account") unless request.key?("account")
+
+      @registry.session_for(request["account"])
+    end
+
+    def refuse_field(request, name)
+      return unless request.key?(name)
+
+      raise AgentError.new("INVALID_REQUEST", "unexpected #{name} in a #{request["type"]} request")
     end
 
     # Builds the context through which an operation of +session+ signs in
@@ -164,9 +188,14 @@ module OpAgent
       end
     end
 
-    def status_frame
+    def status_frame(sessions)
+      accounts = sessions.map { |s| s.status.merge("default" => s.equal?(@registry.default)) }
       { "type" => "status_result", "pid" => Process.pid, "backend" => @registry.backend_name,
-        "agent_version" => VERSION }.merge(@registry.default.status)
+        "agent_version" => VERSION, "accounts" => accounts }
+    end
+
+    def ok_frame(sessions, warnings)
+      { "type" => "ok", "warnings" => warnings, "accounts" => sessions.map { |s| s.account.label } }
     end
 
     # All values, or the result of the first reference that failed.
@@ -189,8 +218,9 @@ module OpAgent
     end
 
     def reply(socket, request, frame)
+      version = request["type"] == "stop" ? Protocol::STOP_VERSION : Protocol::VERSION
       Protocol.write(socket, frame.merge("id" => request["id"]), max_size: @config.max_frame_size,
-                                                                 timeout: @config.request_timeout)
+                                                                 timeout: @config.request_timeout, version: version)
     end
 
     def safe_reply(socket, request, frame)

@@ -64,7 +64,8 @@ module OpAgent
     def request_token(account:)
       unless interactive?
         raise AgentError.new("AUTH_REQUIRED",
-                             "sign-in required, but this client has no terminal; run `op-agent unlock` in a terminal")
+                             "sign-in required, but this client has no terminal; " \
+                             "run `#{@config.unlock_command(@session.account)}` in a terminal")
       end
       raise AgentError.new("AUTH_FAILED", "too many sign-in attempts in one request") if @handshakes >= MAX_HANDSHAKES
 
@@ -99,7 +100,7 @@ module OpAgent
 
     def send_challenge(challenge, account, token_writer)
       frame = { "type" => "auth_required", "id" => @request["id"], "challenge" => challenge.id,
-                "account" => account, "timeout" => @config.auth_timeout }
+                "account" => account, "label" => @session.account.label, "timeout" => @config.auth_timeout }
       Protocol.write(@socket, frame, max_size: @config.max_frame_size, timeout: @config.request_timeout)
       Native.send_io(@socket, token_writer)
     rescue ProtocolError, SystemCallError, IOError

@@ -33,6 +33,8 @@ module OpAgent
 
     def each(&) = @sessions.each(&)
 
+    def to_a = @sessions.dup
+
     def backend_name = @default.backend_name
 
     # Gives each session the lock state saved, or refuses everything when
@@ -51,15 +53,14 @@ module OpAgent
       @sessions.find { |s| s.account == account }
     end
 
-    # Locks the account +name+ identifies, or every account for nil.
+    # Locks +targets+, sessions of this registry; every account without
+    # them.
     #
     # Every target is locked at once, then the lock is saved, and then
     # each target releases its backend in turn, so that no two slots are
     # held together. A failure does not stop what follows; the first is
     # raised at the end. Returns the warnings.
-    def lock(name = nil)
-      targets = name.nil? ? @sessions : [session_for(name)]
-      @resolver_runner.abort_all
+    def lock(targets = @sessions)
       targets.each(&:mark_locked)
       warnings = []
       failure = nil

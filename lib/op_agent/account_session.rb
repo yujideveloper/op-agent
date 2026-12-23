@@ -86,7 +86,7 @@ module OpAgent
       begin
         was_locked = @locked
         @backend.unlock(context: context, force: was_locked)
-        finish_unlock(epoch) if was_locked
+        finish_unlock(epoch, context) if was_locked
       ensure
         @slot << :slot
       end
@@ -130,7 +130,8 @@ module OpAgent
               elsif @challenge then "authenticating"
               else backend_status.fetch("authorization") == "authorized" ? "authorized" : "ready"
               end
-      { "state" => state, "locked" => @locked, "lock_marker_error" => @lock_error }.merge(backend_status)
+      { "label" => @account.label, "state" => state, "locked" => @locked, "lock_marker_error" => @lock_error }
+        .merge(backend_status)
     end
 
     # Challenge bookkeeping, used by AuthContext.
@@ -180,11 +181,9 @@ module OpAgent
     end
 
     # Clears the lock only once it is saved. When it is not, whatever the
-    # reason, the new credentials are discarded here: a lock of another
-    # account may have cancelled the search for the IDs, and nothing else
-    # would discard them.
-    def finish_unlock(epoch)
-      ids = @locks.identities
+    # reason, the new credentials are discarded here.
+    def finish_unlock(epoch, context)
+      ids = @locks.identities(runner: @runner, cancelled: context.cancelled)
       @state_mutex.synchronize do
         raise AgentError.new("CANCELLED", "locked again while unlocking") unless @lock_epoch == epoch && @locking.zero?
 
@@ -244,7 +243,11 @@ module OpAgent
     end
 
     def locked_message
-      "op-agent is locked; run `op-agent unlock` (or `op signin`) to unlock"
+      if @config.accounts.size > 1
+        "account #{@account.label} is locked; run `#{@config.unlock_command(@account)}` to unlock"
+      else
+        "op-agent is locked; run `op-agent unlock` (or `op signin`) to unlock"
+      end
     end
 
     def lock_error_message

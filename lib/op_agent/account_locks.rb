@@ -58,10 +58,12 @@ module OpAgent
     # The IDs that #save_unlock needs, found before the session holds its
     # state: nil for a single account without an ID to clear, or that
     # cannot be identified. Raises AgentError or InsecurePathError.
-    def identities
+    # +runner+ is the session's own, so that a lock of its account stops
+    # the search and a lock of another does not.
+    def identities(runner:, cancelled:)
       return nil if single? && @store.read.ids.empty?
 
-      @resolver.identities
+      @resolver.identities(runner: runner, cancelled: cancelled)
     rescue AgentError
       raise unless single?
 

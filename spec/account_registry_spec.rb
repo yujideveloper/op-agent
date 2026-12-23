@@ -65,8 +65,8 @@ RSpec.describe OpAgent::AccountRegistry do
   end
 
   it "locks one account and keeps the other's lock when unlocking" do
-    registry.lock("personal")
-    registry.lock("job")
+    registry.lock([session("personal")])
+    registry.lock([session("job")])
     expect([locked, store.read.ids.sort]).to eq([{ "personal" => true, "job" => true }, %w[HOMEUSER WORKUSER]])
     unlock("personal")
     expect([locked, store.read.ids]).to eq([{ "personal" => false, "job" => true }, %w[WORKUSER]])
@@ -90,10 +90,33 @@ RSpec.describe OpAgent::AccountRegistry do
     before { File.write(File.join(dir, "accounts.json"), "[]") }
 
     it "locks every account with the marker and does not unlock without them" do
-      expect(registry.lock("job")).to contain_exactly(/saved for every account/)
+      expect(registry.lock([session("job")])).to contain_exactly(/saved for every account/)
       expect(store.read.all).to be(true)
       expect(unlock("job")).to eq("PERSIST_FAILED")
       expect([session("job").locked?, store.read.all]).to eq([true, true])
+    end
+  end
+
+  context "when the search for the IDs hangs during an unlock" do
+    # The first `op account list` hangs, later ones answer.
+    def hanging = File.join(dir, "hanging")
+
+    before do
+      File.write(executable, "#!/bin/sh\n[ \"$1\" = account ] || exit 0\nmkdir #{hanging} 2>/dev/null && sleep 30\n" \
+                             "cat #{File.join(dir, "accounts.json")}\n")
+    end
+
+    it "is stopped by a lock of its account but not of another" do
+      session("job").mark_locked
+      session("job").release
+      unlocking = Thread.new { unlock("job") }
+      sleep 0.01 until File.exist?(hanging)
+
+      registry.lock([session("personal")])
+      expect(unlocking).to be_alive
+      registry.lock([session("job")])
+      expect(unlocking.join(5)&.value).to eq("CANCELLED")
+      expect([locked, store.read.ids.sort]).to eq([{ "personal" => true, "job" => true }, %w[HOMEUSER WORKUSER]])
     end
   end
 

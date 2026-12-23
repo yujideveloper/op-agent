@@ -17,25 +17,33 @@ module OpAgent
       # CLI credentials are never passed to the command.
       CREDENTIAL_ENV = /\AOP_(?:SESSION(?:_.*)?|SERVICE_ACCOUNT_TOKEN|CONNECT_TOKEN|CONNECT_HOST)\z/m
       REFERENCE_PREFIX = "op://"
+      # It would look as if it chose where the references of the file come
+      # from, which is settled before the file is read.
+      ENV_FILE_ACCOUNT = "OP_ACCOUNT in an env file does not choose the account; " \
+                         "pass --account or set it in the environment of op"
 
       # A lambda rather than Process.method(:exec), which Spinel cannot
       # compile.
       EXEC = ->(*args, **options) { Process.exec(*args, **options) }
 
-      def initialize(client:, output:, env: ENV.to_h, exec: EXEC, stdout: $stdout, stderr: $stderr)
+      # With +check_account+, the account the client is for is checked even
+      # when there is nothing to resolve.
+      def initialize(client:, output:, env: ENV.to_h, exec: EXEC, stdout: $stdout, stderr: $stderr,
+                     check_account: false)
         @client = client
         @output = output
         @env = env
         @exec = exec
         @stdout = stdout
         @stderr = stderr
+        @check_account = check_account
       end
 
       def call(args)
         env_files, command, masking = parse(args)
         environment = build_environment(env_files)
         references = environment.select { |_, value| value.start_with?(REFERENCE_PREFIX) }
-        resolve!(environment, references) unless references.empty?
+        resolve!(environment, references) if @check_account || !references.empty?
         return start(environment, command) unless masking
 
         run_masked(environment, command, environment.values_at(*references.keys))
@@ -74,6 +82,7 @@ module OpAgent
         env_files.each do |path|
           EnvFile.load(path, env: process_env).each do |key, value|
             raise UsageError, "#{path}: #{key} cannot be set by op run" if key.match?(CREDENTIAL_ENV)
+            raise UsageError, "#{path}: #{ENV_FILE_ACCOUNT}" if key == "OP_ACCOUNT"
 
             environment[key] = value
           end
