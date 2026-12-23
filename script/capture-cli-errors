@@ -3,7 +3,7 @@
 
 # Captures exit codes and stderr of the official CLI in error situations,
 # with identifying values removed, as a draft fixture for
-# spec/fixtures/cli/. See docs/verification.md.
+# spec/fixtures/cli/. With several accounts, the default one is used. See docs/verification.md.
 #
 # Usage:
 #   script/capture-cli-errors [--expired] [--redact TEXT]... [OUTPUT]
@@ -39,7 +39,8 @@ abort "capture-cli-errors supports the linux backend only" unless config.linux?
 config.verify_executable!(wrapper_paths: OpAgent::Lifecycle::WRAPPER_BINS)
 
 base_env = OpAgent::Backends.minimal_env
-redactor = OpAgent::Verification::Redactor.new([config.account, *options[:redact]])
+account = config.default_account
+redactor = OpAgent::Verification::Redactor.new([*config.accounts.map(&:account), *options[:redact]])
 version = Open3.capture2(base_env, config.executable, "--version", unsetenv_others: true).first.strip
 output = ARGV.first || File.join(ROOT, "tmp", "cli-capture", "#{version}#{"-expired" if options[:expired]}.yml")
 
@@ -62,9 +63,9 @@ AGENT_COMMANDS = COMMANDS.slice("read", "vault get", "item get", "item list", "i
 # in a new session without a controlling terminal so that it cannot
 # prompt for a password.
 direct = lambda do |args, stdin, session: nil|
-  env = session ? base_env.merge(config.session_env => session) : base_env
+  env = session ? base_env.merge(account.session_env => session) : base_env
   stdout, stderr, status = Open3.capture3(env, "/usr/bin/setsid", "--wait", config.executable, *args,
-                                          "--account", config.account,
+                                          "--account", account.account,
                                           stdin_data: stdin, binmode: true, unsetenv_others: true)
   [status.exitstatus, stderr, stdout.bytesize]
 end
@@ -72,8 +73,9 @@ end
 # Runs a command through the wrapper and the agent, which holds the real
 # session. Lines added by op-agent itself are dropped.
 through_agent = lambda do |args, stdin|
-  stdout, stderr, status = Open3.capture3("/usr/bin/setsid", "--wait", RbConfig.ruby, File.join(ROOT, "bin", "op"),
-                                          *args, stdin_data: stdin, binmode: true)
+  stdout, stderr, status = Open3.capture3({ "OP_ACCOUNT" => nil }, "/usr/bin/setsid", "--wait",
+                                          RbConfig.ruby, File.join(ROOT, "bin", "op"), *args,
+                                          stdin_data: stdin, binmode: true)
   wrapper_lines, cli_lines = stderr.lines.partition { |l| l.start_with?("op-agent: ") }
   if wrapper_lines.any? { |l| l.include?("(AUTH_REQUIRED)") || l.include?("(LOCKED)") }
     abort "the agent is not signed in; run `op-agent unlock` first"
