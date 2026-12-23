@@ -5,7 +5,8 @@ require "json"
 module OpAgent
   # `op account list`, which needs no sign-in.
   module AccountList
-    # The values that name an account, as `--account` accepts them.
+    # The values that name an account: those the official CLI takes for
+    # `--account`, and the email, which it does not take.
     KEYS = %w[shorthand url email account_uuid user_uuid].freeze
     TIMEOUT = 30
     ID_PATTERN = /\A[A-Za-z0-9]+\z/
@@ -30,9 +31,18 @@ module OpAgent
       raise ConfigError, "`#{executable} account list` failed: #{e.message}"
     end
 
-    # The accounts that +name+ identifies.
+    # The accounts that +name+ identifies. A sign-in address is the same
+    # with or without its scheme, as for the official CLI: the Linux CLI
+    # lists it with one and the Windows CLI without.
     def matching(accounts, name)
-      accounts.select { |account| KEYS.any? { |key| account[key] == name } }
+      accounts.select do |account|
+        KEYS.any? { |key| account[key] == name } || (account["url"] && address(account["url"]) == address(name))
+      end
+    end
+
+    # A sign-in address without its scheme.
+    def address(url)
+      url.to_s.delete_prefix("https://")
     end
 
     # The accounts set up that a configured account (a

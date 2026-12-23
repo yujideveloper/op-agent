@@ -96,6 +96,13 @@ RSpec.describe OpAgent::AccountResolver do
       expect(error("job")).to match(["ACCOUNT_AMBIGUOUS", /label job also names another account/])
     end
 
+    it "takes a sign-in address with or without its scheme, however the CLI lists it" do
+      listed = [work.merge("url" => "https://job.example.com"), home.merge("url" => "home.example.com")]
+      allow(runner).to receive(:run).and_return(accounts(*listed))
+      %w[job.example.com https://job.example.com].each { |name| expect(resolver.resolve(name).label).to eq("job") }
+      expect(resolver.resolve("https://home.example.com").label).to eq("personal")
+    end
+
     it "finds the account another name identifies" do
       allow(runner).to receive(:run).and_return(accounts(work, home))
       expect(resolver.resolve("me@example.com").label).to eq("job")
